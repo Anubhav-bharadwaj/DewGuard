@@ -42,6 +42,7 @@ flowchart LR
 - **Frontend:** Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind CSS v4, Radix UI (`shadcn/ui` patterns), Lucide React, Recharts, Framer Motion
 - **Backend & Risk Engines:** Python 3.13, Pydantic v2, Flask, `httpx`
 - **Weather Data:** [Open-Meteo Forecast API](https://open-meteo.com/en/docs)
+- **Database & Storage:** Local JSON store (`LocalDatabaseService`) in development; **Amazon DynamoDB** (`DewGuardProfiles`, `DewGuardRiskHistory`) in AWS
 - **AWS Infrastructure (SAM):** API Gateway HTTP API v2, AWS Lambda, DynamoDB (`PAY_PER_REQUEST`), Amazon SNS, Amazon EventBridge, CloudWatch Logs, AWS Budgets (`infra/template.yaml`)
 
 ---
@@ -109,25 +110,29 @@ npx tsc --noEmit
 npm run lint
 ```
 
-See [docs/SCIENTIFIC_VALIDATION.md](docs/SCIENTIFIC_VALIDATION.md) for DewGuard's mathematical formulas, sensor tolerance assumptions, and validation scenario matrix.
-
 ---
 
-## AWS Serverless Deployment
+## AWS Serverless Deployment (`infra/template.yaml`)
 
-Infrastructure templates, least-privilege IAM definitions, and step-by-step deployment commands live in:
+1. Authenticate with a least-privilege IAM user (`aws configure`, default region `ap-south-1`). Never use root credentials or commit AWS keys.
+2. Validate, build, and deploy with AWS SAM:
 
-- [infra/template.yaml](infra/template.yaml)
-- [infra/samconfig.toml](infra/samconfig.toml)
-- [infra/README.md](infra/README.md)
+```bash
+sam validate --template-file infra/template.yaml
+sam build --template-file infra/template.yaml --use-container
+sam deploy --config-file infra/samconfig.toml \
+  --parameter-overrides EnvironmentName=dev AlertEmail=you@example.com EnableScheduledChecks=false MonthlyBudgetUsd=5
+```
+
+3. Confirm the SNS subscription email sent by AWS, then copy the `ApiEndpointUrl` output into `NEXT_PUBLIC_DEWGUARD_API_URL` in `.env.local` or your frontend hosting settings.
+4. Tail logs or clean up resources after testing:
+
+```bash
+sam logs -n DewGuardApiFunction --stack-name dewguard-dev --tail
+sam delete --stack-name dewguard-dev --region ap-south-1
+```
 
 Security & cost controls:
 - **Zero AWS keys in frontend code** — browser requests only hit API Gateway (`NEXT_PUBLIC_DEWGUARD_API_URL`).
 - **Least-privilege IAM** — Lambda execution role is scoped strictly to `DewGuardProfiles`, `DewGuardRiskHistory`, and `DewGuardAlerts`.
 - **Cost safety** — DynamoDB `PAY_PER_REQUEST`, 14-day CloudWatch log retention, EventBridge disabled by default (`EnableScheduledChecks=false`), and a `$5/month` AWS Budget template.
-
----
-
-## Hackathon Demo & Submission
-
-See [docs/HACKATHON_SUBMISSION_CHECKLIST.md](docs/HACKATHON_SUBMISSION_CHECKLIST.md) for the demo walkthrough sequence and final submission checklist.
