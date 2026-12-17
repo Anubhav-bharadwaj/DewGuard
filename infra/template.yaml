@@ -1,0 +1,282 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  DewGuard - Hyperlocal Crop Risk & Indoor Condensation Intelligence System.
+  Serverless MVP backend using API Gateway HTTP API, Python Lambda, DynamoDB,
+  SNS, EventBridge, CloudWatch Logs, and AWS Budgets.
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+      - prod
+    Description: Deployment environment suffix.
+  AlertEmail:
+    Type: String
+    Default: ""
+    Description: Optional email address for SNS alert opt-in and AWS Budget alerts.
+  EnableScheduledChecks:
+    Type: String
+    Default: "false"
+    AllowedValues:
+      - "true"
+      - "false"
+    Description: Enable conservative 6-hour EventBridge forecast checks.
+  MonthlyBudgetUsd:
+    Type: Number
+    Default: 5
+    MinValue: 1
+    MaxValue: 100
+    Description: Monthly AWS cost ceiling (USD) for budget alert notifications.
+
+Conditions:
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
+  IsScheduledEnabled: !Equals [!Ref EnableScheduledChecks, "true"]
+
+Globals:
+  Function:
+    Timeout: 15
+    MemorySize: 256
+    Runtime: python3.13
+    Architectures:
+      - x86_64
+
+Resources:
+  DewGuardHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: $default
+      CorsConfiguration:
+        AllowOrigins:
+          - "*"
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        AllowHeaders:
+          - Content-Type
+        MaxAge: 600
+
+  DewGuardProfilesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "DewGuardProfiles-${EnvironmentName}"
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      AttributeDefinitions:
+        - AttributeName: profile_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: profile_id
+          KeyType: HASH
+
+  DewGuardRiskHistoryTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "DewGuardRiskHistory-${EnvironmentName}"
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      AttributeDefinitions:
+        - AttributeName: profile_id
+          AttributeType: S
+        - AttributeName: timestamp_sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: profile_id
+          KeyType: HASH
+        - AttributeName: timestamp_sk
+          KeyType: RANGE
+
+  DewGuardAlertsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "DewGuardAlerts-${EnvironmentName}"
+      DisplayName: DewGuard Environmental Alerts
+
+  DewGuardAlertsEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlertEmail
+    Properties:
+      TopicArn: !Ref DewGuardAlertsTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  DewGuardLambdaLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/dewguard-api-${EnvironmentName}"
+      RetentionInDays: 14
+
+  DewGuardApiFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: DewGuardLambdaLogGroup
+    Properties:
+      FunctionName: !Sub "dewguard-api-${EnvironmentName}"
+      CodeUri: ..
+      Handler: backend.lambda_handler.lambda_handler
+      Description: Unified DewGuard Python API and scheduled environmental check handler.
+      Environment:
+        Variables:
+          DEWGUARD_PROFILES_TABLE: !Ref DewGuardProfilesTable
+          DEWGUARD_HISTORY_TABLE: !Ref DewGuardRiskHistoryTable
+          DEWGUARD_SNS_TOPIC_ARN: !Ref DewGuardAlertsTopic
+      Policies:
+        # Least-privilege IAM permissions scoped strictly to DewGuard resources
+        - DynamoDBCrudPolicy:
+            TableName: !Ref DewGuardProfilesTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref DewGuardRiskHistoryTable
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt DewGuardAlertsTopic.TopicName
+      Events:
+        GetHealth:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DewGuardHttpApi
+            Path: /health
+            Method: GET
+        GetWeather:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DewGuardHttpApi
+            Path: /weather
+            Method: GET
+        PostCropRisk:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DewGuardHttpApi
+            Path: /crop-risk
+            Method: POST
+        PostIndoorRisk:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DewGuardHttpApi
+            Path: /indoor-risk
+            Method: POST
+        GetProfiles:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DewGuardHttpApi
+            Path: /profiles
+            Method: GET
+        PostProfiles:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DewGuardHttpApi
+            Path: /profiles
+            Method: POST
+        GetProfileById:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DewGuardHttpApi
+            Path: /profiles/{profile_id}
+            Method: GET
+        GetAllRiskHistory:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DewGuardHttpApi
+            Path: /risk-history
+            Method: GET
+        GetRiskHistory:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DewGuardHttpApi
+            Path: /risk-history/{profile_id}
+            Method: GET
+        GetAllAlerts:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DewGuardHttpApi
+            Path: /alerts
+            Method: GET
+        GetAlerts:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DewGuardHttpApi
+            Path: /alerts/{profile_id}
+            Method: GET
+        PostAcknowledgeAlert:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DewGuardHttpApi
+            Path: /alerts/acknowledge
+            Method: POST
+        GetSubscriptions:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DewGuardHttpApi
+            Path: /subscriptions
+            Method: GET
+        PostSubscriptions:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DewGuardHttpApi
+            Path: /subscriptions
+            Method: POST
+        ScheduledForecastCheck:
+          Type: Schedule
+          Properties:
+            Name: !Sub "dewguard-scheduled-check-${EnvironmentName}"
+            Description: Conservative periodic Crop Guard check for stored farm profiles.
+            Schedule: rate(6 hours)
+            Enabled: !If [IsScheduledEnabled, true, false]
+
+  DewGuardMonthlyBudget:
+    Type: AWS::Budgets::Budget
+    Condition: HasAlertEmail
+    Properties:
+      Budget:
+        BudgetName: !Sub "DewGuard-Monthly-Budget-${EnvironmentName}"
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: !Ref MonthlyBudgetUsd
+          Unit: USD
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 80
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+
+Metadata:
+  AWS::ServerlessRepo::Application:
+    Name: DewGuard
+    Description: Hyperlocal Crop Risk & Indoor Condensation Intelligence System
+  BuildMethod: makefile
+
+Outputs:
+  ApiEndpointUrl:
+    Description: HTTP API Gateway base URL for DewGuard backend.
+    Value: !Sub "https://${DewGuardHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  ProfilesTableName:
+    Description: DynamoDB table storing farm and indoor property profiles.
+    Value: !Ref DewGuardProfilesTable
+  HistoryTableName:
+    Description: DynamoDB table storing risk history and alert records.
+    Value: !Ref DewGuardRiskHistoryTable
+  AlertsTopicArn:
+    Description: SNS topic ARN for opted-in high/critical environmental alerts.
+    Value: !Ref DewGuardAlertsTopic
+  LogGroupName:
+    Description: CloudWatch Log Group for DewGuard Lambda execution logs.
+    Value: !Ref DewGuardLambdaLogGroup

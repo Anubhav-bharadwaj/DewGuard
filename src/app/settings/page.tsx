@@ -1,0 +1,574 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import {
+  User,
+  MapPin,
+  Bell,
+  Sliders,
+  CheckCircle2,
+  RotateCcw,
+  Mail,
+} from "lucide-react";
+import { AppShell } from "@/components/layout/AppShell";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { OVERVIEW_LOCATIONS } from "@/data/mockAlertsData";
+import { usePreferences } from "@/hooks/usePreferences";
+import { fetchSubscriptionState, updateSubscriptionState } from "@/lib/api";
+import type {
+  AlertSubscriptionRecordContract,
+  TemperatureUnit,
+  UserPreferences,
+} from "@/types";
+import { cn } from "@/lib/utils";
+
+export default function SettingsPage() {
+  const { preferences, updatePreferences, resetPreferences } = usePreferences();
+  const [draftPatch, setDraftPatch] = useState<Partial<UserPreferences>>({});
+  const [savedNotice, setSavedNotice] = useState(false);
+
+  const [subState, setSubState] =
+    useState<AlertSubscriptionRecordContract | null>(null);
+  const [subEmail, setSubEmail] = useState("");
+  const [subRhThreshold, setSubRhThreshold] = useState("70");
+  const [subStatusMsg, setSubStatusMsg] = useState<string | null>(null);
+  const [subError, setSubError] = useState<string | null>(null);
+  const [subBusy, setSubBusy] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchSubscriptionState().then((res) => {
+      if (cancelled || !res.ok) return;
+      setSubState(res.data);
+      if (res.data.email) setSubEmail(res.data.email);
+      setSubRhThreshold(String(res.data.indoor_rh_threshold_pct));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleSubscriptionAction = async (
+    action: "subscribe" | "confirm" | "unsubscribe"
+  ) => {
+    setSubError(null);
+    setSubStatusMsg(null);
+    setSubBusy(true);
+    const parsedThreshold = Number.parseFloat(subRhThreshold);
+    const res = await updateSubscriptionState({
+      action,
+      email: subEmail.trim(),
+      indoor_rh_threshold_pct:
+        Number.isFinite(parsedThreshold) ? parsedThreshold : 70,
+    });
+    setSubBusy(false);
+
+    if (!res.ok) {
+      setSubError(res.error);
+      return;
+    }
+    setSubState(res.data);
+    setSubStatusMsg(
+      action === "subscribe"
+        ? "Subscription requested. Confirm via your SNS confirmation email when AWS SNS is active."
+        : action === "confirm"
+        ? "Subscription marked as confirmed."
+        : "Unsubscribed from email alerts."
+    );
+  };
+
+  const draft: UserPreferences = { ...preferences, ...draftPatch };
+  const setDraft = (next: UserPreferences) => setDraftPatch(next);
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    updatePreferences(draft);
+    setDraftPatch({});
+    setSavedNotice(true);
+    window.setTimeout(() => setSavedNotice(false), 3000);
+  };
+
+  const handleReset = () => {
+    resetPreferences();
+    setDraftPatch({});
+    setSavedNotice(true);
+    window.setTimeout(() => setSavedNotice(false), 3000);
+  };
+
+  return (
+    <AppShell>
+      <form onSubmit={handleSave} className="space-y-6 max-w-4xl">
+        {/* Header Bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2 mb-1">
+              <Badge variant="demo">Local Browser Preferences</Badge>
+            </div>
+            <h2 className="text-xl font-semibold text-[#123B2A]">
+              Account &amp; Monitoring Preferences
+            </h2>
+            <p className="text-xs text-[#53635A] mt-0.5">
+              Changes persist locally in your browser during this frontend
+              foundation stage.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <Button type="button" variant="outline" onClick={handleReset}>
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              Reset Defaults
+            </Button>
+            <Button type="submit" variant="primary">
+              Save Preferences
+            </Button>
+          </div>
+        </div>
+
+        {savedNotice && (
+          <div
+            role="status"
+            className="flex items-center gap-2.5 rounded-xl border border-[#238B57]/30 bg-[#B7E4C7]/45 px-4 py-3 text-sm font-medium text-[#123B2A]"
+          >
+            <CheckCircle2 className="h-4 w-4 text-[#238B57]" aria-hidden="true" />
+            <span>
+              Preferences saved. Temperature unit and location defaults are
+              updated across the dashboard.
+            </span>
+          </div>
+        )}
+
+        {/* Profile Section */}
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2.5">
+              <User className="h-4.5 w-4.5 text-[#238B57]" aria-hidden="true" />
+              <CardTitle>Profile Information (Demo)</CardTitle>
+            </div>
+            <CardDescription>
+              Operator details used across local alert summaries and reports
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <label
+                htmlFor="profile-name"
+                className="block text-xs font-medium text-[#17251D]"
+              >
+                Full Name
+              </label>
+              <input
+                id="profile-name"
+                type="text"
+                value={draft.profileName}
+                onChange={(e) =>
+                  setDraft({ ...draft, profileName: e.target.value })
+                }
+                className="w-full h-10 rounded-xl border border-[#CBD7CD] bg-white px-3.5 text-sm text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label
+                htmlFor="profile-role"
+                className="block text-xs font-medium text-[#17251D]"
+              >
+                Role
+              </label>
+              <input
+                id="profile-role"
+                type="text"
+                value={draft.role}
+                onChange={(e) => setDraft({ ...draft, role: e.target.value })}
+                className="w-full h-10 rounded-xl border border-[#CBD7CD] bg-white px-3.5 text-sm text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label
+                htmlFor="profile-org"
+                className="block text-xs font-medium text-[#17251D]"
+              >
+                Farm / Property Organization
+              </label>
+              <input
+                id="profile-org"
+                type="text"
+                value={draft.organization}
+                onChange={(e) =>
+                  setDraft({ ...draft, organization: e.target.value })
+                }
+                className="w-full h-10 rounded-xl border border-[#CBD7CD] bg-white px-3.5 text-sm text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label
+                htmlFor="profile-email"
+                className="block text-xs font-medium text-[#17251D]"
+              >
+                Notification Email (Mock)
+              </label>
+              <input
+                id="profile-email"
+                type="email"
+                value={draft.email}
+                onChange={(e) => setDraft({ ...draft, email: e.target.value })}
+                className="w-full h-10 rounded-xl border border-[#CBD7CD] bg-white px-3.5 text-sm text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
+              />
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Preferred Location & Temperature Units */}
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2.5">
+              <MapPin className="h-4.5 w-4.5 text-[#238B57]" aria-hidden="true" />
+              <CardTitle>Location &amp; Measurement Units</CardTitle>
+            </div>
+            <CardDescription>
+              Set the default demo location profile and preferred temperature
+              display scale
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+            <div className="space-y-2">
+              <label
+                htmlFor="preferred-location"
+                className="block text-xs font-medium text-[#17251D]"
+              >
+                Preferred Default Location
+              </label>
+              <Select
+                value={draft.preferredLocationId}
+                onValueChange={(val) =>
+                  setDraft({ ...draft, preferredLocationId: val })
+                }
+              >
+                <SelectTrigger id="preferred-location">
+                  <SelectValue placeholder="Choose default location" />
+                </SelectTrigger>
+                <SelectContent>
+                  {OVERVIEW_LOCATIONS.map((loc) => (
+                    <SelectItem key={loc.id} value={loc.id}>
+                      {loc.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-[11px] text-[#53635A]">
+                Automatically selected when opening the overview dashboard.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <span className="block text-xs font-medium text-[#17251D]">
+                Temperature Units
+              </span>
+              <div className="grid grid-cols-2 gap-2.5">
+                {(["C", "F"] as TemperatureUnit[]).map((unitOption) => {
+                  const active = draft.temperatureUnit === unitOption;
+                  return (
+                    <button
+                      key={unitOption}
+                      type="button"
+                      onClick={() =>
+                        setDraft({ ...draft, temperatureUnit: unitOption })
+                      }
+                      className={cn(
+                        "h-10 rounded-xl border text-sm font-medium transition-colors cursor-pointer",
+                        active
+                          ? "bg-[#123B2A] text-white border-[#123B2A]"
+                          : "bg-white text-[#17251D] border-[#CBD7CD] hover:bg-[#EDF5EF]"
+                      )}
+                    >
+                      {unitOption === "C" ? "Celsius (°C)" : "Fahrenheit (°F)"}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-[#53635A]">
+                Applies immediately to metric cards, dew points, and chart axes.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Notification Preferences */}
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2.5">
+              <Bell className="h-4.5 w-4.5 text-[#238B57]" aria-hidden="true" />
+              <CardTitle>Notification Preferences</CardTitle>
+            </div>
+            <CardDescription>
+              Control which alert severities and digests are enabled when alerts
+              go live
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="divide-y divide-[#EEF2EE]">
+            {[
+              {
+                id: "notify-critical",
+                label: "Critical Frost & Condensation Warnings",
+                desc: "Immediate notification when conditions enter Critical demo threshold.",
+                checked: draft.notifyCritical,
+                onChange: (val: boolean) =>
+                  setDraft({ ...draft, notifyCritical: val }),
+              },
+              {
+                id: "notify-high",
+                label: "High Risk Alerts",
+                desc: "Notify on narrow dew-point spreads and >70% sustained indoor humidity.",
+                checked: draft.notifyHigh,
+                onChange: (val: boolean) =>
+                  setDraft({ ...draft, notifyHigh: val }),
+              },
+              {
+                id: "notify-overnight",
+                label: "Overnight Crop Frost Outlook Digest",
+                desc: "Evening summary before radiative cooling windows begin.",
+                checked: draft.notifyOvernightFrost,
+                onChange: (val: boolean) =>
+                  setDraft({ ...draft, notifyOvernightFrost: val }),
+              },
+              {
+                id: "notify-indoor",
+                label: "Indoor Moisture Persistence Notices",
+                desc: "Highlight rooms experiencing repeated damp-conducive intervals.",
+                checked: draft.notifyIndoorHumidity,
+                onChange: (val: boolean) =>
+                  setDraft({ ...draft, notifyIndoorHumidity: val }),
+              },
+              {
+                id: "quiet-hours",
+                label: "Quiet Hours (23:00 – 05:00) for Moderate Alerts",
+                desc: "Hold non-critical notices until morning summary.",
+                checked: draft.quietHoursEnabled,
+                onChange: (val: boolean) =>
+                  setDraft({ ...draft, quietHoursEnabled: val }),
+              },
+            ].map((item) => (
+              <div
+                key={item.id}
+                className="py-3.5 first:pt-0 last:pb-0 flex items-center justify-between gap-4"
+              >
+                <div>
+                  <label
+                    htmlFor={item.id}
+                    className="text-sm font-medium text-[#17251D] cursor-pointer"
+                  >
+                    {item.label}
+                  </label>
+                  <p className="text-xs text-[#53635A] mt-0.5">{item.desc}</p>
+                </div>
+                <Switch
+                  id={item.id}
+                  checked={item.checked}
+                  onCheckedChange={item.onChange}
+                />
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        {/* SNS Email Subscription & Alert Thresholds */}
+        <Card>
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <Mail className="h-4.5 w-4.5 text-[#238B57]" aria-hidden="true" />
+                <CardTitle>Email Alert Subscription (SNS Opt-In)</CardTitle>
+              </div>
+              <Badge
+                variant={
+                  subState?.status === "confirmed"
+                    ? "primary"
+                    : subState?.status === "pending_confirmation"
+                    ? "amber"
+                    : "demo"
+                }
+              >
+                {subState?.status === "confirmed"
+                  ? "Confirmed"
+                  : subState?.status === "pending_confirmation"
+                  ? "Pending Confirmation"
+                  : "Unsubscribed"}
+              </Badge>
+            </div>
+            <CardDescription>
+              Opt-in email notifications via DewGuardAlerts SNS topic and user-controlled indoor humidity threshold
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <label
+                  htmlFor="sns-email"
+                  className="block text-xs font-medium text-[#17251D]"
+                >
+                  Alert Delivery Email
+                </label>
+                <input
+                  id="sns-email"
+                  type="email"
+                  value={subEmail}
+                  onChange={(e) => setSubEmail(e.target.value)}
+                  placeholder="alerts@example.com"
+                  className="w-full h-10 rounded-xl border border-[#CBD7CD] bg-white px-3.5 text-sm text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
+                />
+              </div>
+              <div className="space-y-2">
+                <label
+                  htmlFor="rh-threshold"
+                  className="block text-xs font-medium text-[#17251D]"
+                >
+                  Indoor Sustained Humidity Alert Threshold (% RH)
+                </label>
+                <input
+                  id="rh-threshold"
+                  type="number"
+                  min="40"
+                  max="95"
+                  value={subRhThreshold}
+                  onChange={(e) => setSubRhThreshold(e.target.value)}
+                  className="w-full h-10 rounded-xl border border-[#CBD7CD] bg-white px-3.5 text-sm font-mono text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={subBusy}
+                onClick={() => void handleSubscriptionAction("subscribe")}
+              >
+                Subscribe Email
+              </Button>
+              {subState?.status === "pending_confirmation" && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={subBusy}
+                  onClick={() => void handleSubscriptionAction("confirm")}
+                >
+                  Confirm Subscription (Local)
+                </Button>
+              )}
+              {subState && subState.status !== "unsubscribed" && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={subBusy}
+                  onClick={() => void handleSubscriptionAction("unsubscribe")}
+                >
+                  Unsubscribe
+                </Button>
+              )}
+            </div>
+
+            {subError && (
+              <p className="text-xs font-medium text-[#9B1C1C]">{subError}</p>
+            )}
+            {subStatusMsg && (
+              <p className="text-xs font-medium text-[#123B2A]">
+                {subStatusMsg}
+              </p>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Monitoring Preferences */}
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2.5">
+              <Sliders className="h-4.5 w-4.5 text-[#238B57]" aria-hidden="true" />
+              <CardTitle>Monitoring Preferences</CardTitle>
+            </div>
+            <CardDescription>
+              Interface defaults for workspace navigation and demo transparency
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+              <div className="space-y-2">
+                <label
+                  htmlFor="default-module"
+                  className="block text-xs font-medium text-[#17251D]"
+                >
+                  Default Workspace View
+                </label>
+                <Select
+                  value={draft.defaultModuleView}
+                  onValueChange={(val) =>
+                    setDraft({
+                      ...draft,
+                      defaultModuleView:
+                        val as UserPreferences["defaultModuleView"],
+                    })
+                  }
+                >
+                  <SelectTrigger id="default-module">
+                    <SelectValue placeholder="Choose default view" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="overview">
+                      Unified Overview (/dashboard)
+                    </SelectItem>
+                    <SelectItem value="crop-guard">
+                      Crop Guard (/crop-guard)
+                    </SelectItem>
+                    <SelectItem value="indoor-guard">
+                      Indoor Guard (/indoor-guard)
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="rounded-xl border border-[#DCE4DC] bg-[#F7F9F5] p-3.5 flex items-center justify-between gap-4">
+                <div>
+                  <label
+                    htmlFor="show-demo-banner"
+                    className="text-sm font-medium text-[#17251D] cursor-pointer"
+                  >
+                    Show Demo Data Disclosure Banner
+                  </label>
+                  <p className="text-xs text-[#53635A] mt-0.5">
+                    Displays reminder that mock telemetry is active.
+                  </p>
+                </div>
+                <Switch
+                  id="show-demo-banner"
+                  checked={draft.showDemoBanner}
+                  onCheckedChange={(val) =>
+                    setDraft({ ...draft, showDemoBanner: val })
+                  }
+                />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </form>
+    </AppShell>
+  );
+}
