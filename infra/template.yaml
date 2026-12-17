@@ -118,6 +118,8 @@ Resources:
   DewGuardApiFunction:
     Type: AWS::Serverless::Function
     DependsOn: DewGuardLambdaLogGroup
+    Metadata:
+      BuildMethod: makefile
     Properties:
       FunctionName: !Sub "dewguard-api-${EnvironmentName}"
       CodeUri: ..
@@ -136,6 +138,13 @@ Resources:
             TableName: !Ref DewGuardRiskHistoryTable
         - SNSPublishMessagePolicy:
             TopicName: !GetAtt DewGuardAlertsTopic.TopicName
+        - Statement:
+            - Effect: Allow
+              Action: sns:Subscribe
+              Resource: !Ref DewGuardAlertsTopic
+            - Effect: Allow
+              Action: sns:Unsubscribe
+              Resource: !Sub "${DewGuardAlertsTopic}:*"
       Events:
         GetHealth:
           Type: HttpApi
@@ -262,7 +271,6 @@ Metadata:
   AWS::ServerlessRepo::Application:
     Name: DewGuard
     Description: Hyperlocal Crop Risk & Indoor Condensation Intelligence System
-  BuildMethod: makefile
 
 Outputs:
   ApiEndpointUrl:
