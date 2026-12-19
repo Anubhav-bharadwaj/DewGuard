@@ -108,6 +108,15 @@ export interface OverviewLocation {
   summaryNote: string;
 }
 
+export interface OperatorProfile {
+  id: string;
+  profileName: string;
+  role: string;
+  organization: string;
+  email: string;
+  isDemo?: boolean;
+}
+
 export interface UserPreferences {
   profileName: string;
   role: string;

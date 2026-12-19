@@ -147,6 +147,47 @@ class TestDuplicateAlertPreventionAndHistory(unittest.TestCase):
         self.assertEqual(unsub_res.status_code, 200)
         self.assertEqual(unsub_res.get_json()["status"], "unsubscribed")
 
+    def test_long_profile_and_room_ids_do_not_overflow_alert_id(self) -> None:
+        db = LocalDatabaseService()
+        app = create_app(db_service=db)
+        client = app.test_client()
+
+        res = client.post(
+            "/indoor-risk",
+            json={
+                "profile_id": "Oakridge Residence (Demo)",
+                "room_id": "room-north-bedroom",
+                "room_type": "bedroom",
+                "location_label": "Oakridge Residence (Demo) — North Bedroom",
+                "history": [
+                    {
+                        "timestamp": "2026-12-17T06:00:00+05:30",
+                        "temperature_c": 17.8,
+                        "relative_humidity": 71.0,
+                        "surface_temperature_c": None,
+                        "elevated_humidity_hours": None,
+                        "source": "sensor_reading",
+                        "data_quality": "partial",
+                    },
+                    {
+                        "timestamp": "2026-12-17T12:00:00+05:30",
+                        "temperature_c": 17.2,
+                        "relative_humidity": 74.0,
+                        "surface_temperature_c": 11.8,
+                        "elevated_humidity_hours": 9,
+                        "source": "sensor_reading",
+                        "data_quality": "good",
+                    },
+                ],
+                "persist": True,
+            },
+        )
+        self.assertEqual(res.status_code, 200)
+        alerts = db.get_alerts("Oakridge Residence (Demo)")
+        self.assertGreaterEqual(len(alerts), 1)
+        for alert in alerts:
+            self.assertLessEqual(len(alert.alert_id), 64)
+
 
 if __name__ == "__main__":
     unittest.main()

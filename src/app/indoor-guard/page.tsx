@@ -103,10 +103,15 @@ export default function IndoorGuardPage() {
         };
       });
 
+    const indoorProfileId = room.propertyName.toLowerCase().includes("greenfield")
+      ? "greenfield"
+      : "oakridge";
+
     evaluateIndoorRiskEngine({
-      profile_id: room.propertyName,
+      profile_id: indoorProfileId,
       room_id: room.id,
       room_type: mapRoomTypeToContract(room.roomType),
+      location_label: `${room.propertyName} — ${room.roomName}`,
       history: historyPayload,
     }).then((res) => {
       if (cancelled) return;
@@ -126,6 +131,7 @@ export default function IndoorGuardPage() {
   }, [
     room.id,
     room.propertyName,
+    room.roomName,
     room.roomType,
     room.historySeries,
     room.elevatedHumidityHours,

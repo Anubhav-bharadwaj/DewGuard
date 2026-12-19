@@ -12,6 +12,7 @@ import {
   Home,
   RefreshCw,
   AlertTriangle,
+  UserPlus,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { MetricCard } from "@/components/dashboard/MetricCard";
@@ -72,7 +73,7 @@ interface LiveOverviewState {
 }
 
 export default function DashboardPage() {
-  const { preferences } = usePreferences();
+  const { preferences, activeOperatorProfile } = usePreferences();
   const [overrideLocationId, setOverrideLocationId] = useState<string | null>(
     null
   );
@@ -163,10 +164,12 @@ export default function DashboardPage() {
           spot_index: 0,
         }),
         evaluateIndoorRiskEngine({
-          profile_id: indoorRoom.propertyName,
+          profile_id: indoorRoom.propertyName.toLowerCase().includes("greenfield")
+            ? "greenfield"
+            : "oakridge",
           room_id: indoorRoom.id,
           room_type: mapRoomTypeToContract(indoorRoom.roomType),
-          location_label: indoorRoom.roomName,
+          location_label: `${indoorRoom.propertyName} — ${indoorRoom.roomName}`,
           history: indoorHistory,
         }),
       ]);
@@ -414,9 +417,23 @@ export default function DashboardPage() {
                 </Badge>
               )}
             </div>
-            <h2 className="text-lg font-semibold text-[#17251D]">
-              Welcome back, {preferences.profileName}
-            </h2>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="text-lg font-semibold text-[#17251D]">
+                Welcome back, {preferences.profileName}
+              </h2>
+              <Badge
+                variant={activeOperatorProfile.isDemo ? "demo" : "primary"}
+                className="text-[11px]"
+              >
+                {activeOperatorProfile.isDemo ? "Mock Profile" : "Your Profile"}
+              </Badge>
+              <Button asChild variant="outline" size="sm" className="h-8">
+                <Link href="/settings?createProfile=1#operator-profiles">
+                  <UserPlus className="h-3.5 w-3.5 text-[#238B57]" aria-hidden="true" />
+                  Create Your Own Profile
+                </Link>
+              </Button>
+            </div>
             <p className="text-xs text-[#53635A]">
               {hasLive
                 ? `Live forecast timezone ${liveData.weather.timezone} · Fetched ${liveData.weather.fetched_at.slice(

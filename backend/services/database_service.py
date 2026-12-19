@@ -7,7 +7,9 @@ Supports both:
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 import threading
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -110,6 +112,19 @@ class DatabaseBackend(Protocol):
     ) -> list[AlertRecord]: ...
 
 
+def _build_alert_id(prefix: str, *parts: str) -> str:
+    """Build a deterministic alert_id guaranteed to stay within AlertRecord's 64-char limit."""
+    raw = f"{prefix}-{'-'.join(parts)}"
+    if len(raw) <= 64:
+        return raw
+    digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+    slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", "-".join(parts)).strip("-")
+    budget = 64 - len(prefix) - len(digest) - 2
+    if budget > 0 and slug:
+        return f"{prefix}-{slug[:budget]}-{digest}"
+    return f"{prefix}-{digest}"[:64]
+
+
 def _build_crop_history_and_alerts(
     profile: FarmProfile,
     assessment: CropRiskAssessmentResponse,
@@ -146,7 +161,9 @@ def _build_crop_history_and_alerts(
         )
         alerts.append(
             AlertRecord(
-                alert_id=f"frost-{assessment.profile_id}-{assessment.timestamp.isoformat()}",
+                alert_id=_build_alert_id(
+                    "frost", assessment.profile_id, assessment.timestamp.isoformat()
+                ),
                 profile_id=assessment.profile_id,
                 title=f"Elevated Crop Frost Condition ({assessment.frost_condition.level.title()})",
                 category="crop_frost",
@@ -168,7 +185,9 @@ def _build_crop_history_and_alerts(
         )
         alerts.append(
             AlertRecord(
-                alert_id=f"dew-{assessment.profile_id}-{assessment.timestamp.isoformat()}",
+                alert_id=_build_alert_id(
+                    "dew", assessment.profile_id, assessment.timestamp.isoformat()
+                ),
                 profile_id=assessment.profile_id,
                 title=f"Elevated Crop Dew Likelihood ({assessment.dew_likelihood.level.title()})",
                 category="crop_dew",
@@ -221,7 +240,12 @@ def _build_indoor_history_and_alerts(
         )
         alerts.append(
             AlertRecord(
-                alert_id=f"cond-{assessment.profile_id}-{assessment.room_id}-{assessment.timestamp.isoformat()}",
+                alert_id=_build_alert_id(
+                    "cond",
+                    assessment.profile_id,
+                    assessment.room_id,
+                    assessment.timestamp.isoformat(),
+                ),
                 profile_id=assessment.profile_id,
                 title=f"Indoor Condensation Risk ({assessment.condensation_risk.level.title()})",
                 category="indoor_condensation",
@@ -243,7 +267,12 @@ def _build_indoor_history_and_alerts(
         )
         alerts.append(
             AlertRecord(
-                alert_id=f"mould-{assessment.profile_id}-{assessment.room_id}-{assessment.timestamp.isoformat()}",
+                alert_id=_build_alert_id(
+                    "mould",
+                    assessment.profile_id,
+                    assessment.room_id,
+                    assessment.timestamp.isoformat(),
+                ),
                 profile_id=assessment.profile_id,
                 title=f"Sustained Mould-Conducive Moisture ({assessment.mould_conducive_conditions.level.title()})",
                 category="mould_conditions",

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,7 @@ from backend.risk_engine import evaluate_crop_risk_series
 from backend.services.database_service import (
     DatabaseBackend,
     DatabaseServiceError,
+    DynamoDBService,
     LocalDatabaseService,
 )
 from backend.services.notification_service import (
@@ -97,11 +99,21 @@ def create_app(
 ) -> Flask:
     """Create a configured DewGuard Flask application."""
     app = Flask("dewguard-backend")
+    logger = logging.getLogger("dewguard.api")
     weather = weather_service or OpenMeteoWeatherService()
     db: DatabaseBackend = db_service or LocalDatabaseService(
         storage_path=storage_path
     )
     alert_notifier = notifier or SnsAlertNotifier()
+
+    @app.errorhandler(Exception)
+    def _handle_unexpected_error(exc: Exception) -> Response:
+        logger.exception("Unhandled exception in DewGuard backend API: %s", exc)
+        return _error_response(
+            "INTERNAL_SERVER_ERROR",
+            f"Unexpected backend error: {type(exc).__name__}",
+            500,
+        )
 
     @app.after_request
     def _add_cors_headers(response: Response) -> Response:
@@ -121,7 +133,7 @@ def create_app(
                     "weather": "ready",
                     "crop_risk_engine": "ready",
                     "indoor_risk_engine": "ready",
-                    "storage": "local_json",
+                    "storage": "dynamodb" if isinstance(db, DynamoDBService) else "local_json",
                 },
             }
         )
@@ -254,7 +266,10 @@ def create_app(
             try:
                 triggered = db.record_crop_assessment(profile, result.assessment)
                 for alert in triggered:
-                    alert_notifier.publish_alert(alert)
+                    try:
+                        alert_notifier.publish_alert(alert)
+                    except NotificationServiceError as exc:
+                        logger.warning("SNS alert publish skipped/failed: %s", exc)
             except DatabaseServiceError as exc:
                 return _error_response(exc.code, exc.message, exc.status_code)
 
@@ -295,7 +310,10 @@ def create_app(
             try:
                 triggered = db.record_indoor_assessment(label, result.assessment)
                 for alert in triggered:
-                    alert_notifier.publish_alert(alert)
+                    try:
+                        alert_notifier.publish_alert(alert)
+                    except NotificationServiceError as exc:
+                        logger.warning("SNS alert publish skipped/failed: %s", exc)
             except DatabaseServiceError as exc:
                 return _error_response(exc.code, exc.message, exc.status_code)
 

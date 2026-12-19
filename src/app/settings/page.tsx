@@ -1,8 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { Suspense, useState, useEffect } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   User,
+  UserPlus,
+  Trash2,
   MapPin,
   Bell,
   Sliders,
@@ -38,10 +41,31 @@ import type {
 } from "@/types";
 import { cn } from "@/lib/utils";
 
-export default function SettingsPage() {
-  const { preferences, updatePreferences, resetPreferences } = usePreferences();
+function SettingsPageContent() {
+  const searchParams = useSearchParams();
+  const {
+    preferences,
+    operatorProfiles,
+    activeOperatorProfile,
+    selectOperatorProfile,
+    createOperatorProfile,
+    deleteOperatorProfile,
+    updatePreferences,
+    resetPreferences,
+  } = usePreferences();
   const [draftPatch, setDraftPatch] = useState<Partial<UserPreferences>>({});
   const [savedNotice, setSavedNotice] = useState(false);
+
+  const [createFormOverride, setCreateFormOverride] = useState<boolean | null>(
+    null
+  );
+  const showCreateForm =
+    createFormOverride ?? searchParams.get("createProfile") === "1";
+  const [newName, setNewName] = useState("");
+  const [newRole, setNewRole] = useState("");
+  const [newOrg, setNewOrg] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const [subState, setSubState] =
     useState<AlertSubscriptionRecordContract | null>(null);
@@ -111,6 +135,35 @@ export default function SettingsPage() {
     window.setTimeout(() => setSavedNotice(false), 3000);
   };
 
+  const handleCreateOperatorProfile = () => {
+    if (!newName.trim()) {
+      setCreateError("Please enter your full name for the new profile.");
+      return;
+    }
+    setCreateError(null);
+    createOperatorProfile({
+      profileName: newName.trim(),
+      role: newRole.trim() || "Farm & Property Operator",
+      organization: newOrg.trim() || "Independent Holding",
+      email: newEmail.trim(),
+    });
+    setDraftPatch({});
+    setNewName("");
+    setNewRole("");
+    setNewOrg("");
+    setNewEmail("");
+    setCreateFormOverride(false);
+    setSavedNotice(true);
+    window.setTimeout(() => setSavedNotice(false), 3000);
+  };
+
+  const handleOpenCreateProfile = () => {
+    setCreateError(null);
+    setCreateFormOverride(true);
+    const section = document.getElementById("operator-profiles");
+    section?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   return (
     <AppShell>
       <form onSubmit={handleSave} className="space-y-6 max-w-4xl">
@@ -129,7 +182,15 @@ export default function SettingsPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleOpenCreateProfile}
+            >
+              <UserPlus className="h-4 w-4 text-[#238B57]" aria-hidden="true" />
+              Create Your Own Profile
+            </Button>
             <Button type="button" variant="outline" onClick={handleReset}>
               <RotateCcw className="h-4 w-4" aria-hidden="true" />
               Reset Defaults
@@ -154,83 +215,250 @@ export default function SettingsPage() {
         )}
 
         {/* Profile Section */}
-        <Card>
+        <Card id="operator-profiles">
           <CardHeader>
-            <div className="flex items-center gap-2.5">
-              <User className="h-4.5 w-4.5 text-[#238B57]" aria-hidden="true" />
-              <CardTitle>Profile Information (Demo)</CardTitle>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2.5">
+                  <User className="h-4.5 w-4.5 text-[#238B57]" aria-hidden="true" />
+                  <CardTitle>Operator Profiles</CardTitle>
+                </div>
+                <CardDescription className="mt-1">
+                  Keep the built-in mock profile (Ananya Verma) or create and
+                  switch to your own operator profile
+                </CardDescription>
+              </div>
+              <Button
+                type="button"
+                variant={showCreateForm ? "outline" : "primary"}
+                size="sm"
+                onClick={() => {
+                  setCreateError(null);
+                  setCreateFormOverride(!showCreateForm);
+                }}
+              >
+                <UserPlus className="h-4 w-4" aria-hidden="true" />
+                {showCreateForm ? "Close Form" : "Create Your Own Profile"}
+              </Button>
             </div>
-            <CardDescription>
-              Operator details used across local alert summaries and reports
-            </CardDescription>
           </CardHeader>
-          <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <CardContent className="space-y-5">
+            {/* Switch between kept Mock Profile and user-created profiles */}
             <div className="space-y-2">
-              <label
-                htmlFor="profile-name"
-                className="block text-xs font-medium text-[#17251D]"
-              >
-                Full Name
-              </label>
-              <input
-                id="profile-name"
-                type="text"
-                value={draft.profileName}
-                onChange={(e) =>
-                  setDraft({ ...draft, profileName: e.target.value })
-                }
-                className="w-full h-10 rounded-xl border border-[#CBD7CD] bg-white px-3.5 text-sm text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
-              />
+              <p className="text-xs font-medium text-[#17251D]">
+                Available Profiles (click to switch active profile)
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {operatorProfiles.map((prof) => {
+                  const isActive = prof.id === activeOperatorProfile.id;
+                  return (
+                    <div
+                      key={prof.id}
+                      className={cn(
+                        "inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs transition-colors",
+                        isActive
+                          ? "border-[#238B57] bg-[#B7E4C7]/35 text-[#123B2A] font-semibold"
+                          : "border-[#DCE4DC] bg-[#F7F9F5] text-[#17251D] hover:bg-[#EDF5EF]"
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDraftPatch({});
+                          selectOperatorProfile(prof.id);
+                        }}
+                        className="inline-flex items-center gap-2 cursor-pointer"
+                      >
+                        <span>{prof.profileName}</span>
+                        <Badge
+                          variant={prof.isDemo ? "demo" : "primary"}
+                          className="text-[10px] px-1.5 py-0"
+                        >
+                          {prof.isDemo ? "Mock" : "Custom"}
+                        </Badge>
+                      </button>
+                      {!prof.isDemo && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDraftPatch({});
+                            deleteOperatorProfile(prof.id);
+                          }}
+                          aria-label={`Delete ${prof.profileName}`}
+                          className="text-[#53635A] hover:text-[#E45B5B] cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
 
-            <div className="space-y-2">
-              <label
-                htmlFor="profile-role"
-                className="block text-xs font-medium text-[#17251D]"
-              >
-                Role
-              </label>
-              <input
-                id="profile-role"
-                type="text"
-                value={draft.role}
-                onChange={(e) => setDraft({ ...draft, role: e.target.value })}
-                className="w-full h-10 rounded-xl border border-[#CBD7CD] bg-white px-3.5 text-sm text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
-              />
-            </div>
+            {showCreateForm && (
+              <div className="rounded-xl border border-[#238B57]/30 bg-[#F7F9F5] p-4 space-y-4">
+                <div>
+                  <p className="text-sm font-semibold text-[#123B2A]">
+                    Create Your Own Profile
+                  </p>
+                  <p className="text-xs text-[#53635A]">
+                    Adds a new local profile while keeping the Ananya Verma mock
+                    profile available in the switcher.
+                  </p>
+                </div>
+                {createError && (
+                  <p className="text-xs font-medium text-[#E45B5B]">
+                    {createError}
+                  </p>
+                )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="new-profile-name"
+                      className="block text-xs font-medium text-[#17251D]"
+                    >
+                      Full Name *
+                    </label>
+                    <input
+                      id="new-profile-name"
+                      type="text"
+                      placeholder="e.g. Anubhav Bharadwaj"
+                      value={newName}
+                      onChange={(e) => setNewName(e.target.value)}
+                      className="w-full h-9 rounded-xl border border-[#CBD7CD] bg-white px-3 text-sm text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="new-profile-role"
+                      className="block text-xs font-medium text-[#17251D]"
+                    >
+                      Role
+                    </label>
+                    <input
+                      id="new-profile-role"
+                      type="text"
+                      placeholder="e.g. Farm Owner & Agronomist"
+                      value={newRole}
+                      onChange={(e) => setNewRole(e.target.value)}
+                      className="w-full h-9 rounded-xl border border-[#CBD7CD] bg-white px-3 text-sm text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="new-profile-org"
+                      className="block text-xs font-medium text-[#17251D]"
+                    >
+                      Farm / Property Organization
+                    </label>
+                    <input
+                      id="new-profile-org"
+                      type="text"
+                      placeholder="e.g. DewGuard Field Trial"
+                      value={newOrg}
+                      onChange={(e) => setNewOrg(e.target.value)}
+                      className="w-full h-9 rounded-xl border border-[#CBD7CD] bg-white px-3 text-sm text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="new-profile-email"
+                      className="block text-xs font-medium text-[#17251D]"
+                    >
+                      Email
+                    </label>
+                    <input
+                      id="new-profile-email"
+                      type="email"
+                      placeholder="you@example.com"
+                      value={newEmail}
+                      onChange={(e) => setNewEmail(e.target.value)}
+                      className="w-full h-9 rounded-xl border border-[#CBD7CD] bg-white px-3 text-sm text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
+                    />
+                  </div>
+                </div>
+                <div className="flex justify-end">
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    onClick={handleCreateOperatorProfile}
+                  >
+                    Create &amp; Switch to Profile
+                  </Button>
+                </div>
+              </div>
+            )}
 
-            <div className="space-y-2">
-              <label
-                htmlFor="profile-org"
-                className="block text-xs font-medium text-[#17251D]"
-              >
-                Farm / Property Organization
-              </label>
-              <input
-                id="profile-org"
-                type="text"
-                value={draft.organization}
-                onChange={(e) =>
-                  setDraft({ ...draft, organization: e.target.value })
-                }
-                className="w-full h-10 rounded-xl border border-[#CBD7CD] bg-white px-3.5 text-sm text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
-              />
-            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <label
+                  htmlFor="profile-name"
+                  className="block text-xs font-medium text-[#17251D]"
+                >
+                  Full Name
+                </label>
+                <input
+                  id="profile-name"
+                  type="text"
+                  value={draft.profileName}
+                  onChange={(e) =>
+                    setDraft({ ...draft, profileName: e.target.value })
+                  }
+                  className="w-full h-10 rounded-xl border border-[#CBD7CD] bg-white px-3.5 text-sm text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
+                />
+              </div>
 
-            <div className="space-y-2">
-              <label
-                htmlFor="profile-email"
-                className="block text-xs font-medium text-[#17251D]"
-              >
-                Notification Email (Mock)
-              </label>
-              <input
-                id="profile-email"
-                type="email"
-                value={draft.email}
-                onChange={(e) => setDraft({ ...draft, email: e.target.value })}
-                className="w-full h-10 rounded-xl border border-[#CBD7CD] bg-white px-3.5 text-sm text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
-              />
+              <div className="space-y-2">
+                <label
+                  htmlFor="profile-role"
+                  className="block text-xs font-medium text-[#17251D]"
+                >
+                  Role
+                </label>
+                <input
+                  id="profile-role"
+                  type="text"
+                  value={draft.role}
+                  onChange={(e) => setDraft({ ...draft, role: e.target.value })}
+                  className="w-full h-10 rounded-xl border border-[#CBD7CD] bg-white px-3.5 text-sm text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label
+                  htmlFor="profile-org"
+                  className="block text-xs font-medium text-[#17251D]"
+                >
+                  Farm / Property Organization
+                </label>
+                <input
+                  id="profile-org"
+                  type="text"
+                  value={draft.organization}
+                  onChange={(e) =>
+                    setDraft({ ...draft, organization: e.target.value })
+                  }
+                  className="w-full h-10 rounded-xl border border-[#CBD7CD] bg-white px-3.5 text-sm text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label
+                  htmlFor="profile-email"
+                  className="block text-xs font-medium text-[#17251D]"
+                >
+                  Notification Email (Display)
+                </label>
+                <input
+                  id="profile-email"
+                  type="email"
+                  value={draft.email}
+                  onChange={(e) => setDraft({ ...draft, email: e.target.value })}
+                  className="w-full h-10 rounded-xl border border-[#CBD7CD] bg-white px-3.5 text-sm text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
+                />
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -570,5 +798,13 @@ export default function SettingsPage() {
         </Card>
       </form>
     </AppShell>
+  );
+}
+
+export default function SettingsPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-sm text-[#53635A]">Loading settings...</div>}>
+      <SettingsPageContent />
+    </Suspense>
   );
 }
