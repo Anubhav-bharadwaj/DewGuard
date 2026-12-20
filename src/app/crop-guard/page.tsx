@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { Suspense, useState, useEffect, useCallback } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   Thermometer,
   Droplets,
@@ -28,11 +29,19 @@ import {
   ErrorState,
 } from "@/components/ui/state-feedback";
 import { MOCK_CROP_PROFILES } from "@/data/mockCropData";
+import { OVERVIEW_LOCATIONS } from "@/data/mockAlertsData";
 import { usePreferences } from "@/hooks/usePreferences";
 import {
   evaluateCropRiskEngine,
   fetchLiveWeatherForecast,
+  fetchStoredProfiles,
 } from "@/lib/api";
+import {
+  customPreferenceToCropProfile,
+  farmContractToCropProfile,
+} from "@/lib/locations";
+import { CUSTOM_LOCATION_ID } from "@/lib/geocoding";
+import { LocationLookupWidget } from "@/components/shared/LocationLookupWidget";
 import { formatTemperature, formatTemperatureDelta } from "@/lib/formatters";
 import {
   formatHourLabel,
@@ -46,19 +55,64 @@ import { isValidLatitude, isValidLongitude } from "@/lib/validation";
 import type {
   CropProfile,
   CropRiskBundleResultContract,
+  FarmProfileContract,
   HourlyEnvironmentalPoint,
   RiskIndicator,
   WeatherForecastBundleContract,
 } from "@/types";
 import { cn } from "@/lib/utils";
 
-export default function CropGuardPage() {
+function CropGuardPageContent() {
+  const searchParams = useSearchParams();
+  const farmIdParam = searchParams.get("farmId");
   const { preferences } = usePreferences();
-  const [selectedId, setSelectedId] = useState(MOCK_CROP_PROFILES[0].id);
+  const [overrideId, setOverrideId] = useState<string | null>(null);
+  const [savedFarms, setSavedFarms] = useState<FarmProfileContract[]>([]);
 
+  useEffect(() => {
+    let cancelled = false;
+    fetchStoredProfiles().then((res) => {
+      if (cancelled || !res.ok) return;
+      setSavedFarms(
+        res.data.profiles
+          .filter((env) => env.profile_type === "farm")
+          .map((env) => env.profile as FarmProfileContract)
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const allPlotProfiles: CropProfile[] = [
+    ...(preferences.customLocation
+      ? [customPreferenceToCropProfile(preferences.customLocation)]
+      : []),
+    ...savedFarms.map(farmContractToCropProfile),
+    ...MOCK_CROP_PROFILES,
+  ];
+
+  const resolveDefaultProfileId = (): string => {
+    if (farmIdParam && allPlotProfiles.some((p) => p.id === farmIdParam)) {
+      return farmIdParam;
+    }
+    const prefLocId = preferences.preferredLocationId;
+    if (prefLocId === CUSTOM_LOCATION_ID && preferences.customLocation) {
+      return CUSTOM_LOCATION_ID;
+    }
+    if (allPlotProfiles.some((p) => p.id === prefLocId)) {
+      return prefLocId;
+    }
+    const matchedOverview = OVERVIEW_LOCATIONS.find((l) => l.id === prefLocId);
+    if (matchedOverview) {
+      return matchedOverview.cropProfileId;
+    }
+    return allPlotProfiles[0].id;
+  };
+
+  const selectedId = overrideId ?? resolveDefaultProfileId();
   const profile =
-    MOCK_CROP_PROFILES.find((p) => p.id === selectedId) ??
-    MOCK_CROP_PROFILES[0];
+    allPlotProfiles.find((p) => p.id === selectedId) ?? allPlotProfiles[0];
 
   const [customCoords, setCustomCoords] = useState<{
     lat: number;
@@ -66,8 +120,10 @@ export default function CropGuardPage() {
     label: string;
   } | null>(null);
 
-  const [latInput, setLatInput] = useState(String(profile.latitude));
-  const [lonInput, setLonInput] = useState(String(profile.longitude));
+  const [latInputOverride, setLatInputOverride] = useState<string | null>(null);
+  const [lonInputOverride, setLonInputOverride] = useState<string | null>(null);
+  const latInput = latInputOverride ?? String(profile.latitude);
+  const lonInput = lonInputOverride ?? String(profile.longitude);
   const [coordError, setCoordError] = useState<string | null>(null);
 
   const [liveBundle, setLiveBundle] =
@@ -170,15 +226,13 @@ export default function CropGuardPage() {
   ]);
 
   const handleSelectProfile = (id: string) => {
-    const next =
-      MOCK_CROP_PROFILES.find((p) => p.id === id) ?? MOCK_CROP_PROFILES[0];
-    setSelectedId(id);
+    setOverrideId(id);
     setCustomCoords(null);
     setCoordError(null);
     setGeoStatus(null);
     setLiveError(null);
-    setLatInput(String(next.latitude));
-    setLonInput(String(next.longitude));
+    setLatInputOverride(null);
+    setLonInputOverride(null);
   };
 
   const handleApplyCoords = (e: React.FormEvent) => {
@@ -213,8 +267,8 @@ export default function CropGuardPage() {
       (pos) => {
         const lat = Number(pos.coords.latitude.toFixed(4));
         const lon = Number(pos.coords.longitude.toFixed(4));
-        setLatInput(String(lat));
-        setLonInput(String(lon));
+        setLatInputOverride(String(lat));
+        setLonInputOverride(String(lon));
         setCoordError(null);
         setGeoStatus("Using your current browser coordinates.");
         setLiveError(null);
@@ -369,7 +423,7 @@ export default function CropGuardPage() {
     <AppShell>
       <div className="space-y-6">
         <CropProfileHeader
-          profiles={MOCK_CROP_PROFILES}
+          profiles={allPlotProfiles}
           selectedProfile={{
             ...activeProfileView,
             dataSourceLabel: activeDataSourceLabel,
@@ -388,7 +442,7 @@ export default function CropGuardPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="dew">
                   <Radio className="h-3 w-3" aria-hidden="true" />
-                  Live Open-Meteo + Python Crop Risk Engine
+                  Live Open-Meteo + Python Engine
                 </Badge>
 
                 {useLiveMetrics && (
@@ -432,47 +486,65 @@ export default function CropGuardPage() {
               </div>
             </div>
 
-            {/* Coordinate Override Form */}
-            <form
-              onSubmit={handleApplyCoords}
-              className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end pt-2 border-t border-[#EEF2EE]"
-            >
-              <div className="space-y-1">
-                <label
-                  htmlFor="crop-lat"
-                  className="block text-[11px] font-medium text-[#53635A]"
-                >
-                  Query Latitude (°)
-                </label>
-                <input
-                  id="crop-lat"
-                  type="number"
-                  step="0.0001"
-                  value={latInput}
-                  onChange={(e) => setLatInput(e.target.value)}
-                  className="w-full h-9 rounded-xl border border-[#CBD7CD] bg-white px-3 text-xs font-mono text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
-                />
-              </div>
-              <div className="space-y-1">
-                <label
-                  htmlFor="crop-lon"
-                  className="block text-[11px] font-medium text-[#53635A]"
-                >
-                  Query Longitude (°)
-                </label>
-                <input
-                  id="crop-lon"
-                  type="number"
-                  step="0.0001"
-                  value={lonInput}
-                  onChange={(e) => setLonInput(e.target.value)}
-                  className="w-full h-9 rounded-xl border border-[#CBD7CD] bg-white px-3 text-xs font-mono text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
-                />
-              </div>
-              <Button type="submit" variant="outline" size="sm" className="h-9">
-                Fetch Forecast for Coordinates
-              </Button>
-            </form>
+            {/* City Search & Coordinate Override */}
+            <div className="pt-2 border-t border-[#EEF2EE] space-y-3">
+              <LocationLookupWidget
+                placeholder="Search any city or town to check crop weather..."
+                onSelectCoordinates={(coords) => {
+                  setLatInputOverride(String(coords.latitude));
+                  setLonInputOverride(String(coords.longitude));
+                  setCoordError(null);
+                  setGeoStatus(`Selected ${coords.label}`);
+                  setLiveError(null);
+                  setCustomCoords({
+                    lat: coords.latitude,
+                    lon: coords.longitude,
+                    label: coords.label,
+                  });
+                }}
+              />
+
+              <form
+                onSubmit={handleApplyCoords}
+                className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end"
+              >
+                <div className="space-y-1">
+                  <label
+                    htmlFor="crop-lat"
+                    className="block text-[11px] font-medium text-[#53635A]"
+                  >
+                    Query Latitude (°)
+                  </label>
+                  <input
+                    id="crop-lat"
+                    type="number"
+                    step="0.0001"
+                    value={latInput}
+                    onChange={(e) => setLatInputOverride(e.target.value)}
+                    className="w-full h-9 rounded-xl border border-[#CBD7CD] bg-white px-3 text-xs font-mono text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label
+                    htmlFor="crop-lon"
+                    className="block text-[11px] font-medium text-[#53635A]"
+                  >
+                    Query Longitude (°)
+                  </label>
+                  <input
+                    id="crop-lon"
+                    type="number"
+                    step="0.0001"
+                    value={lonInput}
+                    onChange={(e) => setLonInputOverride(e.target.value)}
+                    className="w-full h-9 rounded-xl border border-[#CBD7CD] bg-white px-3 text-xs font-mono text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
+                  />
+                </div>
+                <Button type="submit" variant="outline" size="sm" className="h-9">
+                  Fetch Forecast for Coordinates
+                </Button>
+              </form>
+            </div>
 
             {coordError && (
               <p className="text-xs font-medium text-[#9B1C1C]">{coordError}</p>
@@ -585,25 +657,15 @@ export default function CropGuardPage() {
             <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <RiskGauge
                 indicator={activeDewRisk}
-                subtitle={
-                  useLiveMetrics
-                    ? "Python Crop Risk Engine · Rule-based indicator"
-                    : "Illustrative demo indicator"
-                }
-                footnote="Rule-based 0–100 indicator for decision support, not a calibrated statistical probability."
+                footnote="Rule-based 0–100 moisture indicator."
               />
               <RiskGauge
                 indicator={activeFrostRisk}
-                subtitle={
-                  useLiveMetrics
-                    ? "Python Crop Risk Engine · Rule-based indicator"
-                    : "Illustrative demo indicator"
-                }
                 footnote={
                   useLiveMetrics
                     ? engineBundle.assessment.frost_condition
                         .air_temp_not_leaf_temp_notice
-                    : "2m shelter air temperature does not directly confirm crop-leaf frost."
+                    : "2m air temp does not directly confirm leaf frost."
                 }
               />
             </section>
@@ -674,5 +736,19 @@ export default function CropGuardPage() {
         )}
       </div>
     </AppShell>
+  );
+}
+
+export default function CropGuardPage() {
+  return (
+    <Suspense
+      fallback={
+        <AppShell>
+          <DashboardSkeleton rows={2} />
+        </AppShell>
+      }
+    >
+      <CropGuardPageContent />
+    </Suspense>
   );
 }

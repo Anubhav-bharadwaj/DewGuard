@@ -2,7 +2,6 @@
 
 import { motion } from "framer-motion";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { RiskBadge } from "./RiskBadge";
 import { getRiskStyles } from "@/lib/formatters";
 import type { RiskIndicator } from "@/types";
@@ -35,14 +34,14 @@ export function RiskGauge({ indicator, subtitle, footnote }: RiskGaugeProps) {
         </div>
       </CardHeader>
 
-      <CardContent className="flex-1 flex flex-col justify-between pt-2">
+      <CardContent className="flex-1 flex flex-col justify-between pt-1">
         <div className="flex flex-col items-center py-2">
           <div className="relative w-44 h-24 flex items-end justify-center">
             <svg
               viewBox="0 0 140 76"
               className="w-full h-full overflow-visible"
               role="img"
-              aria-label={`${indicator.label}: illustrative score ${clamped} out of 100, ${indicator.level} level`}
+              aria-label={`${indicator.label}: score ${clamped} out of 100, ${indicator.level} level`}
             >
               <path
                 d="M 12 68 A 58 58 0 0 1 128 68"
@@ -72,22 +71,14 @@ export function RiskGauge({ indicator, subtitle, footnote }: RiskGaugeProps) {
               </span>
             </div>
           </div>
-
-          <div className="mt-2 flex items-center gap-2">
-            <Badge variant="demo" className="text-[11px]">
-              {indicator.confidence} Demo Index
-            </Badge>
-          </div>
         </div>
 
-        <div className="mt-3 space-y-2 border-t border-[#EEF2EE] pt-3">
+        <div className="mt-2 space-y-1.5 border-t border-[#EEF2EE] pt-3">
           <p className="text-xs leading-relaxed text-[#53635A]">
             {indicator.explanation}
           </p>
           {footnote && (
-            <p className="text-[11px] font-medium text-[#123B2A] bg-[#F7F9F5] rounded-lg px-2.5 py-1.5 border border-[#DCE4DC]">
-              {footnote}
-            </p>
+            <p className="text-[11px] text-[#64746B]">{footnote}</p>
           )}
         </div>
       </CardContent>

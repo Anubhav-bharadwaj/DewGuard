@@ -28,11 +28,8 @@ export function CropProfileHeader({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="dew">Crop Guard · Outdoor Module</Badge>
+              <Badge variant="dew">Crop Guard</Badge>
               <Badge variant="demo">{selectedProfile.dataSourceLabel}</Badge>
-              <span className="text-xs font-mono text-[#53635A]">
-                {selectedProfile.lastUpdated}
-              </span>
             </div>
 
             <h2 className="text-xl sm:text-2xl font-semibold text-[#123B2A]">
@@ -71,7 +68,7 @@ export function CropProfileHeader({
                 htmlFor="crop-profile-select"
                 className="block text-[11px] font-medium text-[#53635A] mb-1.5"
               >
-                Switch Demo Farm Plot
+                Farm Plot
               </label>
               <Select
                 value={selectedProfile.id}

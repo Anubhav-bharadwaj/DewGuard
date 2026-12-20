@@ -35,15 +35,17 @@ import {
   DashboardSkeleton,
   ErrorState,
 } from "@/components/ui/state-feedback";
-import { OVERVIEW_LOCATIONS } from "@/data/mockAlertsData";
-import { MOCK_CROP_PROFILES } from "@/data/mockCropData";
-import { MOCK_INDOOR_ROOMS } from "@/data/mockIndoorData";
 import { usePreferences } from "@/hooks/usePreferences";
 import {
   evaluateCropRiskEngine,
   evaluateIndoorRiskEngine,
   fetchLiveWeatherForecast,
+  fetchStoredProfiles,
 } from "@/lib/api";
+import {
+  buildSelectableLocations,
+  resolveSelectedLocation,
+} from "@/lib/locations";
 import { formatTemperature, formatTemperatureDelta } from "@/lib/formatters";
 import {
   formatHourLabel,
@@ -58,6 +60,7 @@ import type {
   CropProfile,
   CropRiskBundleResultContract,
   EnvironmentalAlert,
+  FarmProfileContract,
   HourlyEnvironmentalPoint,
   IndoorEnvironmentalReadingContract,
   IndoorRiskBundleResultContract,
@@ -77,27 +80,46 @@ export default function DashboardPage() {
   const [overrideLocationId, setOverrideLocationId] = useState<string | null>(
     null
   );
+  const [savedFarms, setSavedFarms] = useState<FarmProfileContract[]>([]);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [liveData, setLiveData] = useState<LiveOverviewState | null>(null);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
+  useEffect(() => {
+    let cancelled = false;
+    fetchStoredProfiles().then((res) => {
+      if (cancelled || !res.ok) return;
+      setSavedFarms(
+        res.data.profiles
+          .filter((env) => env.profile_type === "farm")
+          .map((env) => env.profile as FarmProfileContract)
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const selectedLocationId =
     overrideLocationId ?? preferences.preferredLocationId;
 
-  const activeLocation =
-    OVERVIEW_LOCATIONS.find((loc) => loc.id === selectedLocationId) ??
-    OVERVIEW_LOCATIONS[0];
+  const selectableLocations = buildSelectableLocations(
+    preferences.customLocation,
+    savedFarms
+  );
+  const activeLocation = resolveSelectedLocation(
+    selectedLocationId,
+    preferences.customLocation,
+    savedFarms
+  );
 
-  const cropProfile =
-    MOCK_CROP_PROFILES.find((c) => c.id === activeLocation.cropProfileId) ??
-    MOCK_CROP_PROFILES[0];
+  const cropProfile = activeLocation.cropProfile;
+  const indoorRoom = activeLocation.indoorRoom;
 
-  const indoorRoom =
-    MOCK_INDOOR_ROOMS.find((r) => r.id === activeLocation.indoorRoomId) ??
-    MOCK_INDOOR_ROOMS[0];
-
-  const requestKey = `${activeLocation.id}:${refreshNonce}`;
+  const requestKey = `${activeLocation.id}:${cropProfile.latitude.toFixed(
+    4
+  )},${cropProfile.longitude.toFixed(4)}:${refreshNonce}`;
   const isLoading = loadedKey !== requestKey && fetchError === null;
 
   const triggerRefresh = useCallback(() => {
@@ -457,16 +479,16 @@ export default function DashboardPage() {
                   <SelectValue placeholder="Select location" />
                 </SelectTrigger>
                 <SelectContent>
-                  {OVERVIEW_LOCATIONS.map((loc) => (
+                  {selectableLocations.map((loc) => (
                     <SelectItem key={loc.id} value={loc.id}>
-                      {loc.name}
+                      {loc.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-col items-center gap-2 shrink-0">
               <Button
                 type="button"
                 variant="outline"
@@ -481,18 +503,20 @@ export default function DashboardPage() {
                 />
                 Refresh
               </Button>
-              <Button asChild variant="forest" size="default">
-                <Link href="/crop-guard">
-                  <Sprout className="h-4 w-4 text-[#B7E4C7]" aria-hidden="true" />
-                  Crop Guard
-                </Link>
-              </Button>
-              <Button asChild variant="outline" size="default">
-                <Link href="/indoor-guard">
-                  <Home className="h-4 w-4 text-[#144369]" aria-hidden="true" />
-                  Indoor Guard
-                </Link>
-              </Button>
+              <div className="flex items-center gap-2 whitespace-nowrap">
+                <Button asChild variant="forest" size="default">
+                  <Link href="/crop-guard">
+                    <Sprout className="h-4 w-4 text-[#B7E4C7]" aria-hidden="true" />
+                    Crop Guard
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" size="default">
+                  <Link href="/indoor-guard">
+                    <Home className="h-4 w-4 text-[#144369]" aria-hidden="true" />
+                    Indoor Guard
+                  </Link>
+                </Button>
+              </div>
             </div>
           </div>
         </section>

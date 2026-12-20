@@ -21,7 +21,7 @@ export function MetricCard({
 }: MetricCardProps) {
   return (
     <Card className="transition-shadow hover:shadow-[0_6px_20px_-6px_rgba(18,59,42,0.1)]">
-      <CardContent className="p-5">
+      <CardContent className="p-5 pt-5 sm:pt-5">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-medium text-[#53635A]">{label}</p>

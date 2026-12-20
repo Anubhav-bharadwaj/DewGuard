@@ -84,6 +84,9 @@ export interface IndoorRoomProfile {
   ventilationNote: string;
   preventiveActions: string[];
   historySeries: HourlyEnvironmentalPoint[];
+  isSaved?: boolean;
+  backendProfileId?: string;
+  backendRoomId?: string;
 }
 
 export interface EnvironmentalAlert {
@@ -108,6 +111,12 @@ export interface OverviewLocation {
   summaryNote: string;
 }
 
+export interface CustomLocationPreference {
+  name: string;
+  latitude: number;
+  longitude: number;
+}
+
 export interface OperatorProfile {
   id: string;
   profileName: string;
@@ -123,6 +132,7 @@ export interface UserPreferences {
   organization: string;
   email: string;
   preferredLocationId: string;
+  customLocation?: CustomLocationPreference | null;
   temperatureUnit: TemperatureUnit;
   notifyCritical: boolean;
   notifyHigh: boolean;

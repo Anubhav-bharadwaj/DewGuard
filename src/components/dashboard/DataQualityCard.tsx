@@ -1,5 +1,5 @@
-import { ShieldCheck, Info } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ShieldCheck, ChevronDown, Info } from "lucide-react";
+import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
 interface DataQualityCardProps {
@@ -18,54 +18,56 @@ export function DataQualityCard({
   limitations,
 }: DataQualityCardProps) {
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+    <Card className="overflow-hidden">
+      <details className="group">
+        <summary className="list-none cursor-pointer px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-[#F7F9F5] transition-colors">
+          <div className="flex items-center gap-2.5 min-w-0">
             <ShieldCheck
-              className="h-4.5 w-4.5 text-[#238B57]"
+              className="h-4 w-4 text-[#238B57] shrink-0"
               aria-hidden="true"
             />
-            <CardTitle>Confidence, Data Quality &amp; Limitations</CardTitle>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="primary">{dataQualityLabel}</Badge>
-            <Badge variant="demo">Confidence: {confidenceLabel}</Badge>
-          </div>
-        </div>
-      </CardHeader>
-
-      <CardContent className="space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          <div className="rounded-xl border border-[#DCE4DC] bg-[#F7F9F5] p-3">
-            <span className="text-[#53635A] block">Data Provenance</span>
-            <span className="font-medium text-[#17251D] mt-0.5 block">
-              {sourceLabel}
+            <span className="text-xs font-semibold text-[#123B2A]">
+              Data Provenance &amp; Notes
+            </span>
+            <span className="text-xs text-[#53635A] truncate">
+              · {sourceLabel}
             </span>
           </div>
-          <div className="rounded-xl border border-[#DCE4DC] bg-[#F7F9F5] p-3">
-            <span className="text-[#53635A] block">Snapshot Timestamp</span>
-            <span className="font-mono font-medium text-[#17251D] mt-0.5 block">
-              {timestamp}
-            </span>
-          </div>
-        </div>
 
-        <ul className="space-y-2">
-          {limitations.map((item, idx) => (
-            <li
-              key={idx}
-              className="flex items-start gap-2 text-xs text-[#53635A] leading-relaxed"
-            >
-              <Info
-                className="h-3.5 w-3.5 text-[#238B57] shrink-0 mt-0.5"
-                aria-hidden="true"
-              />
-              <span>{item}</span>
-            </li>
-          ))}
-        </ul>
-      </CardContent>
+          <div className="flex items-center gap-2">
+            <Badge variant="primary" className="text-[11px]">
+              {dataQualityLabel}
+            </Badge>
+            <Badge variant="demo" className="text-[11px]">
+              {confidenceLabel}
+            </Badge>
+            <ChevronDown
+              className="h-4 w-4 text-[#53635A] transition-transform group-open:rotate-180"
+              aria-hidden="true"
+            />
+          </div>
+        </summary>
+
+        <div className="px-5 pb-4 pt-2 border-t border-[#EEF2EE] space-y-2.5 text-xs">
+          <p className="text-[#53635A]">
+            Snapshot: <span className="font-mono text-[#17251D]">{timestamp}</span>
+          </p>
+          <ul className="space-y-1.5">
+            {limitations.map((item, idx) => (
+              <li
+                key={idx}
+                className="flex items-start gap-2 text-[#53635A]"
+              >
+                <Info
+                  className="h-3.5 w-3.5 text-[#238B57] shrink-0 mt-0.5"
+                  aria-hidden="true"
+                />
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </details>
     </Card>
   );
 }

@@ -38,6 +38,10 @@ const PAGE_TITLES: Record<string, { title: string; subtitle: string }> = {
     title: "Preferences & Settings",
     subtitle: "Profile, units, location defaults, and notification rules",
   },
+  "/dewbot": {
+    title: "DewBot",
+    subtitle: "Voice-enabled environmental assistant grounded in live DewGuard data",
+  },
 };
 
 interface TopNavProps {

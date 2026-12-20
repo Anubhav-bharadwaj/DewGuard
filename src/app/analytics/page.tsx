@@ -12,7 +12,7 @@ import {
   Tooltip,
   Legend,
 } from "recharts";
-import { BarChart3, Clock, RefreshCw, Radio } from "lucide-react";
+import { BarChart3, Clock, RefreshCw } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import {
   Card,
@@ -147,19 +147,17 @@ export default function AnalyticsPage() {
         {/* Controls Header */}
         <Card>
           <CardContent className="p-5 sm:p-6 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="primary">
-                  <Radio className="h-3 w-3" aria-hidden="true" />
-                  Persisted Risk History
+                <h2 className="text-xl font-semibold text-[#123B2A]">
+                  Risk History &amp; Trends
+                </h2>
+                <Badge variant="primary" className="text-[11px]">
+                  Live Store
                 </Badge>
               </div>
-              <h2 className="text-xl font-semibold text-[#123B2A]">
-                Historical Trends &amp; Assessment Audit Log
-              </h2>
               <p className="text-xs text-[#53635A]">
-                Live risk assessments persisted from Crop Guard, Indoor Guard,
-                and Overview Dashboard evaluations.
+                Saved assessments from Crop Guard, Indoor Guard, and Overview.
               </p>
             </div>
 

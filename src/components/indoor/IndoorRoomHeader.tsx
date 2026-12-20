@@ -1,4 +1,4 @@
-import { Home, Clock, Tag } from "lucide-react";
+import { Home, Tag } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -27,12 +27,10 @@ export function IndoorRoomHeader({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="frost">Indoor Guard · Building Module</Badge>
-              <Badge variant="demo">{selectedRoom.dataSourceLabel}</Badge>
-              <span className="inline-flex items-center gap-1 text-xs font-mono text-[#53635A]">
-                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                {selectedRoom.lastUpdated}
-              </span>
+              <Badge variant="frost">Indoor Guard</Badge>
+              <Badge variant={selectedRoom.isSaved ? "primary" : "demo"}>
+                {selectedRoom.dataSourceLabel}
+              </Badge>
             </div>
 
             <h2 className="text-xl sm:text-2xl font-semibold text-[#123B2A]">
@@ -65,7 +63,7 @@ export function IndoorRoomHeader({
               htmlFor="indoor-room-select"
               className="block text-[11px] font-medium text-[#53635A] mb-1.5"
             >
-              Switch Demo Room Sensor
+              Room Sensor
             </label>
             <Select value={selectedRoom.id} onValueChange={onSelectRoom}>
               <SelectTrigger id="indoor-room-select">

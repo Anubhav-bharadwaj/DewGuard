@@ -42,7 +42,8 @@ flowchart LR
 - **Frontend:** Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind CSS v4, Radix UI (`shadcn/ui` patterns), Lucide React, Recharts, Framer Motion
 - **Backend & Risk Engines:** Python 3.13, Pydantic v2, Flask, `httpx`
 - **Weather Data:** [Open-Meteo Forecast API](https://open-meteo.com/en/docs)
-- **Database & Storage:** Local JSON store (`LocalDatabaseService`) in development; **Amazon DynamoDB** (`DewGuardProfiles`, `DewGuardRiskHistory`) in AWS
+- **Database & Storage:** Local JSON store (`LocalDatabaseService`) in development; **Amazon DynamoDB** (`DewGuardProfiles`, `DewGuardRiskHistory`, `DewGuardAlerts`) in AWS
+- **AI & Voice Assistant (DewBot):** Groq Chat Completions (`openai/gpt-oss-120b` default) + ElevenLabs Text-to-Speech (optional, with browser SpeechSynthesis fallback)
 - **AWS Infrastructure (SAM):** API Gateway HTTP API v2, AWS Lambda, DynamoDB (`PAY_PER_REQUEST`), Amazon SNS, Amazon EventBridge, CloudWatch Logs, AWS Budgets (`infra/template.yaml`)
 
 ---
@@ -51,20 +52,39 @@ flowchart LR
 
 | Route | Purpose |
 | --- | --- |
-| `/` | Landing page introducing Crop Guard, Indoor Guard, and monitoring principles |
+| `/` | Landing page introducing Crop Guard, Indoor Guard, and interactive system workflow |
 | `/dashboard` | Unified overview dashboard with live weather, module summaries, 24h chart & alerts |
-| `/crop-guard` | Farm plot & custom-coordinate dew/frost monitoring with 24h hourly risk timeline |
-| `/indoor-guard` | Room condensation & mould-conducive monitoring with interactive sensor tester |
+| `/crop-guard` | Farm plot, city search & custom-coordinate dew/frost monitoring with 24h timeline |
+| `/indoor-guard` | Room condensation & mould-conducive monitoring with persistent logged hygrometer telemetry |
 | `/analytics` | Persisted risk history audit log & score trend charts |
+| `/dewbot` | Voice-enabled AI assistant (`DewBot`) grounded in live weather & active location preferences |
 | `/alerts` | Severity-filtered environmental alerts with 6h deduplication and acknowledgement |
-| `/profiles` | Create & manage Crop Guard farm plots and Indoor Guard room profiles |
-| `/settings` | Temperature units (`°C`/`°F`), default location, notification rules & SNS opt-in |
+| `/profiles` | Create & manage Crop Guard farm plots (with real coordinates) and Indoor Guard room profiles |
+| `/settings` | Custom operator profiles, custom default location (city search/GPS), units (`°C`/`°F`), alerts & SNS opt-in |
 
 ---
 
 ## Local Setup & Commands
 
-### 1. Frontend (Next.js + Built-in Python Bridge)
+### 1. Environment Configuration
+
+Copy `.env.example` to `.env.local` and configure any optional keys (never commit `.env.local`):
+
+```env
+# Optional external backend URL (leave empty to use built-in Next.js /api/* bridge)
+NEXT_PUBLIC_DEWGUARD_API_URL=
+
+# Optional server-side Groq API key for DewBot
+GROQ_API_KEY=
+GROQ_MODEL=openai/gpt-oss-120b
+
+# Optional server-side ElevenLabs TTS credentials for DewBot voice replies
+ELEVENLABS_API_KEY=
+ELEVENLABS_VOICE_ID=
+ELEVENLABS_MODEL_ID=eleven_flash_v2_5
+```
+
+### 2. Frontend (Next.js + Built-in Python Bridge)
 
 ```bash
 npm install
@@ -73,20 +93,16 @@ npm run dev
 
 Open `http://localhost:3000`. By default (when `NEXT_PUBLIC_DEWGUARD_API_URL` is unset in `.env.local`), Next.js `/api/*` routes execute the Python engines and Open-Meteo integration directly.
 
-### 2. Standalone Python Backend API (Optional)
+### 3. Standalone Python Backend API (Optional)
 
 ```bash
 pip install -r backend/requirements.txt
 python -m backend.api
 ```
 
-Listens on `http://127.0.0.1:8000`. To point the Next.js frontend to the standalone Python API or a deployed AWS API Gateway endpoint, copy `.env.example` to `.env.local` and set:
+Listens on `http://127.0.0.1:8000`. Set `NEXT_PUBLIC_DEWGUARD_API_URL=http://127.0.0.1:8000` (or your deployed AWS API Gateway URL) in `.env.local` to connect directly to it.
 
-```env
-NEXT_PUBLIC_DEWGUARD_API_URL=http://127.0.0.1:8000
-```
-
-### 3. Production Build
+### 4. Production Build
 
 ```bash
 npm run build
@@ -101,7 +117,7 @@ npm run start
 # Python strict static type check
 mypy backend --strict --config-file backend/pyproject.toml
 
-# Python unit, API, Lambda/DynamoDB, and scientific validation tests (48 tests)
+# Python unit, API, Lambda/DynamoDB, and scientific validation tests (49 tests)
 python -m unittest discover -s backend/tests -v
 
 # Frontend unit tests, TypeScript check, and ESLint

@@ -73,11 +73,12 @@ export function IndoorRoomComparisonChart({
   rooms,
   activeRoomId,
 }: IndoorRoomComparisonChartProps) {
+  const hasSavedRooms = rooms.some((room) => room.isSaved);
   const data = rooms.map((room) => ({
     name:
       room.id === activeRoomId
-        ? `${room.roomType} (Selected)`
-        : room.roomType,
+        ? `${room.roomName} (Selected)`
+        : room.roomName,
     humidity: room.relativeHumidity,
     condensation: room.condensationRisk.score,
     mould: room.mouldRisk.score,
@@ -91,11 +92,14 @@ export function IndoorRoomComparisonChart({
             <CardTitle>Cross-Room Moisture &amp; Risk Comparison</CardTitle>
             <CardDescription>
               Comparing relative humidity, condensation score, and
-              mould-conducive index across monitored demo rooms
+              mould-conducive index across monitored rooms
             </CardDescription>
           </div>
-          <Badge variant="demo" className="self-start sm:self-auto">
-            Demo Property Comparison
+          <Badge
+            variant={hasSavedRooms ? "primary" : "demo"}
+            className="self-start sm:self-auto"
+          >
+            {hasSavedRooms ? "Saved & Demo Rooms" : "Demo Property Comparison"}
           </Badge>
         </div>
       </CardHeader>

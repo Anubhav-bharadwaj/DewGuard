@@ -33,9 +33,16 @@ import {
 } from "@/components/ui/select";
 import { OVERVIEW_LOCATIONS } from "@/data/mockAlertsData";
 import { usePreferences } from "@/hooks/usePreferences";
-import { fetchSubscriptionState, updateSubscriptionState } from "@/lib/api";
+import {
+  fetchStoredProfiles,
+  fetchSubscriptionState,
+  updateSubscriptionState,
+} from "@/lib/api";
+import { CUSTOM_LOCATION_ID, isValidCoordinatePair } from "@/lib/geocoding";
+import { LocationLookupWidget } from "@/components/shared/LocationLookupWidget";
 import type {
   AlertSubscriptionRecordContract,
+  FarmProfileContract,
   TemperatureUnit,
   UserPreferences,
 } from "@/types";
@@ -75,6 +82,18 @@ function SettingsPageContent() {
   const [subError, setSubError] = useState<string | null>(null);
   const [subBusy, setSubBusy] = useState(false);
 
+  const [savedFarms, setSavedFarms] = useState<FarmProfileContract[]>([]);
+  const [customNameOverride, setCustomNameOverride] = useState<string | null>(
+    null
+  );
+  const [customLatOverride, setCustomLatOverride] = useState<string | null>(
+    null
+  );
+  const [customLonOverride, setCustomLonOverride] = useState<string | null>(
+    null
+  );
+  const [customLocError, setCustomLocError] = useState<string | null>(null);
+
   useEffect(() => {
     let cancelled = false;
     fetchSubscriptionState().then((res) => {
@@ -82,6 +101,13 @@ function SettingsPageContent() {
       setSubState(res.data);
       if (res.data.email) setSubEmail(res.data.email);
       setSubRhThreshold(String(res.data.indoor_rh_threshold_pct));
+    });
+    fetchStoredProfiles().then((res) => {
+      if (cancelled || !res.ok) return;
+      const farmsOnly = res.data.profiles
+        .filter((env) => env.profile_type === "farm")
+        .map((env) => env.profile as FarmProfileContract);
+      setSavedFarms(farmsOnly);
     });
     return () => {
       cancelled = true;
@@ -120,10 +146,61 @@ function SettingsPageContent() {
   const draft: UserPreferences = { ...preferences, ...draftPatch };
   const setDraft = (next: UserPreferences) => setDraftPatch(next);
 
+  const customNameValue =
+    customNameOverride ?? draft.customLocation?.name ?? "";
+  const customLatValue =
+    customLatOverride ??
+    (draft.customLocation ? String(draft.customLocation.latitude) : "");
+  const customLonValue =
+    customLonOverride ??
+    (draft.customLocation ? String(draft.customLocation.longitude) : "");
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    updatePreferences(draft);
+    let nextToSave: UserPreferences = { ...draft };
+
+    const hasCustomInputs =
+      customNameValue.trim().length > 0 ||
+      customLatValue.trim().length > 0 ||
+      customLonValue.trim().length > 0;
+
+    if (draft.preferredLocationId === CUSTOM_LOCATION_ID || hasCustomInputs) {
+      const parsedLat = Number.parseFloat(customLatValue);
+      const parsedLon = Number.parseFloat(customLonValue);
+
+      if (draft.preferredLocationId === CUSTOM_LOCATION_ID) {
+        if (!isValidCoordinatePair(parsedLat, parsedLon)) {
+          setCustomLocError(
+            "Search a city, tap Use My Location, or enter valid coordinates (Lat -90..90, Lon -180..180)."
+          );
+          return;
+        }
+        nextToSave = {
+          ...nextToSave,
+          customLocation: {
+            name: customNameValue.trim() || "Custom Default Location",
+            latitude: Number(parsedLat.toFixed(4)),
+            longitude: Number(parsedLon.toFixed(4)),
+          },
+        };
+      } else if (isValidCoordinatePair(parsedLat, parsedLon)) {
+        nextToSave = {
+          ...nextToSave,
+          customLocation: {
+            name: customNameValue.trim() || "Custom Default Location",
+            latitude: Number(parsedLat.toFixed(4)),
+            longitude: Number(parsedLon.toFixed(4)),
+          },
+        };
+      }
+    }
+
+    setCustomLocError(null);
+    updatePreferences(nextToSave);
     setDraftPatch({});
+    setCustomNameOverride(null);
+    setCustomLatOverride(null);
+    setCustomLonOverride(null);
     setSavedNotice(true);
     window.setTimeout(() => setSavedNotice(false), 3000);
   };
@@ -131,6 +208,10 @@ function SettingsPageContent() {
   const handleReset = () => {
     resetPreferences();
     setDraftPatch({});
+    setCustomNameOverride(null);
+    setCustomLatOverride(null);
+    setCustomLonOverride(null);
+    setCustomLocError(null);
     setSavedNotice(true);
     window.setTimeout(() => setSavedNotice(false), 3000);
   };
@@ -170,15 +251,11 @@ function SettingsPageContent() {
         {/* Header Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 mb-1">
-              <Badge variant="demo">Local Browser Preferences</Badge>
-            </div>
             <h2 className="text-xl font-semibold text-[#123B2A]">
-              Account &amp; Monitoring Preferences
+              Settings &amp; Profiles
             </h2>
             <p className="text-xs text-[#53635A] mt-0.5">
-              Changes persist locally in your browser during this frontend
-              foundation stage.
+              Manage operator profiles, units, and alert notifications.
             </p>
           </div>
 
@@ -471,70 +548,205 @@ function SettingsPageContent() {
               <CardTitle>Location &amp; Measurement Units</CardTitle>
             </div>
             <CardDescription>
-              Set the default demo location profile and preferred temperature
-              display scale
+              Choose a custom city, GPS coordinate, saved DynamoDB farm, or
+              demo preset as your default monitoring location
             </CardDescription>
           </CardHeader>
-          <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-            <div className="space-y-2">
-              <label
-                htmlFor="preferred-location"
-                className="block text-xs font-medium text-[#17251D]"
-              >
-                Preferred Default Location
-              </label>
-              <Select
-                value={draft.preferredLocationId}
-                onValueChange={(val) =>
-                  setDraft({ ...draft, preferredLocationId: val })
-                }
-              >
-                <SelectTrigger id="preferred-location">
-                  <SelectValue placeholder="Choose default location" />
-                </SelectTrigger>
-                <SelectContent>
-                  {OVERVIEW_LOCATIONS.map((loc) => (
-                    <SelectItem key={loc.id} value={loc.id}>
-                      {loc.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-[11px] text-[#53635A]">
-                Automatically selected when opening the overview dashboard.
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <span className="block text-xs font-medium text-[#17251D]">
-                Temperature Units
-              </span>
-              <div className="grid grid-cols-2 gap-2.5">
-                {(["C", "F"] as TemperatureUnit[]).map((unitOption) => {
-                  const active = draft.temperatureUnit === unitOption;
-                  return (
+          <CardContent className="space-y-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="preferred-location"
+                    className="block text-xs font-medium text-[#17251D]"
+                  >
+                    Preferred Default Location
+                  </label>
+                  {draft.preferredLocationId !== CUSTOM_LOCATION_ID && (
                     <button
-                      key={unitOption}
                       type="button"
                       onClick={() =>
-                        setDraft({ ...draft, temperatureUnit: unitOption })
+                        setDraft({
+                          ...draft,
+                          preferredLocationId: CUSTOM_LOCATION_ID,
+                        })
                       }
-                      className={cn(
-                        "h-10 rounded-xl border text-sm font-medium transition-colors cursor-pointer",
-                        active
-                          ? "bg-[#123B2A] text-white border-[#123B2A]"
-                          : "bg-white text-[#17251D] border-[#CBD7CD] hover:bg-[#EDF5EF]"
-                      )}
+                      className="text-[11px] font-medium text-[#238B57] hover:underline cursor-pointer"
                     >
-                      {unitOption === "C" ? "Celsius (°C)" : "Fahrenheit (°F)"}
+                      + Use custom city / GPS
                     </button>
-                  );
-                })}
+                  )}
+                </div>
+                <Select
+                  value={draft.preferredLocationId}
+                  onValueChange={(val) => {
+                    setCustomLocError(null);
+                    setDraft({ ...draft, preferredLocationId: val });
+                  }}
+                >
+                  <SelectTrigger id="preferred-location">
+                    <SelectValue placeholder="Choose default location" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={CUSTOM_LOCATION_ID}>
+                      {customNameValue.trim()
+                        ? `Custom: ${customNameValue.trim()}`
+                        : "Custom Location (City Search / GPS / Coords)"}
+                    </SelectItem>
+                    {savedFarms.map((farm) => (
+                      <SelectItem key={farm.profile_id} value={farm.profile_id}>
+                        Saved Farm: {farm.name}
+                      </SelectItem>
+                    ))}
+                    {OVERVIEW_LOCATIONS.map((loc) => (
+                      <SelectItem key={loc.id} value={loc.id}>
+                        Demo: {loc.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-[11px] text-[#53635A]">
+                  Applied automatically on Overview, Crop Guard, and DewBot.
+                </p>
               </div>
-              <p className="text-[11px] text-[#53635A]">
-                Applies immediately to metric cards, dew points, and chart axes.
-              </p>
+
+              <div className="space-y-2">
+                <span className="block text-xs font-medium text-[#17251D]">
+                  Temperature Units
+                </span>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {(["C", "F"] as TemperatureUnit[]).map((unitOption) => {
+                    const active = draft.temperatureUnit === unitOption;
+                    return (
+                      <button
+                        key={unitOption}
+                        type="button"
+                        onClick={() =>
+                          setDraft({ ...draft, temperatureUnit: unitOption })
+                        }
+                        className={cn(
+                          "h-10 rounded-xl border text-sm font-medium transition-colors cursor-pointer",
+                          active
+                            ? "bg-[#123B2A] text-white border-[#123B2A]"
+                            : "bg-white text-[#17251D] border-[#CBD7CD] hover:bg-[#EDF5EF]"
+                        )}
+                      >
+                        {unitOption === "C" ? "Celsius (°C)" : "Fahrenheit (°F)"}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-[#53635A]">
+                  Applies immediately to metric cards, dew points, and chart axes.
+                </p>
+              </div>
             </div>
+
+            {draft.preferredLocationId === CUSTOM_LOCATION_ID && (
+              <div className="rounded-xl border border-[#DCE4DC] bg-[#F7F9F5] p-4 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold text-[#123B2A]">
+                      Custom Default Location
+                    </p>
+                    <p className="text-[11px] text-[#53635A]">
+                      Search any city, use browser GPS, or enter coordinates, then click Save Preferences below.
+                    </p>
+                  </div>
+                  {customLatValue && customLonValue && (
+                    <Badge variant="primary">
+                      {customLatValue}°, {customLonValue}°
+                    </Badge>
+                  )}
+                </div>
+
+                <LocationLookupWidget
+                  onSelectCoordinates={(coords) => {
+                    setCustomNameOverride(coords.label);
+                    setCustomLatOverride(String(coords.latitude));
+                    setCustomLonOverride(String(coords.longitude));
+                    setCustomLocError(null);
+                    setDraft({
+                      ...draft,
+                      preferredLocationId: CUSTOM_LOCATION_ID,
+                      customLocation: {
+                        name: coords.label,
+                        latitude: coords.latitude,
+                        longitude: coords.longitude,
+                      },
+                    });
+                  }}
+                />
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="custom-loc-name"
+                      className="block text-xs font-medium text-[#17251D]"
+                    >
+                      Location Label
+                    </label>
+                    <input
+                      id="custom-loc-name"
+                      type="text"
+                      value={customNameValue}
+                      onChange={(e) => {
+                        setCustomNameOverride(e.target.value);
+                        setCustomLocError(null);
+                      }}
+                      placeholder="e.g. Nashik Vineyard"
+                      className="w-full h-9 rounded-xl border border-[#CBD7CD] bg-white px-3 text-xs text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="custom-loc-lat"
+                      className="block text-xs font-medium text-[#17251D]"
+                    >
+                      Latitude (°)
+                    </label>
+                    <input
+                      id="custom-loc-lat"
+                      type="number"
+                      step="0.0001"
+                      value={customLatValue}
+                      onChange={(e) => {
+                        setCustomLatOverride(e.target.value);
+                        setCustomLocError(null);
+                      }}
+                      placeholder="e.g. 19.9975"
+                      className="w-full h-9 rounded-xl border border-[#CBD7CD] bg-white px-3 text-xs font-mono text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="custom-loc-lon"
+                      className="block text-xs font-medium text-[#17251D]"
+                    >
+                      Longitude (°)
+                    </label>
+                    <input
+                      id="custom-loc-lon"
+                      type="number"
+                      step="0.0001"
+                      value={customLonValue}
+                      onChange={(e) => {
+                        setCustomLonOverride(e.target.value);
+                        setCustomLocError(null);
+                      }}
+                      placeholder="e.g. 73.7898"
+                      className="w-full h-9 rounded-xl border border-[#CBD7CD] bg-white px-3 text-xs font-mono text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
+                    />
+                  </div>
+                </div>
+
+                {customLocError && (
+                  <p className="text-xs font-medium text-[#9B1C1C]">
+                    {customLocError}
+                  </p>
+                )}
+              </div>
+            )}
           </CardContent>
         </Card>
 

@@ -10,6 +10,7 @@ import {
   Bell,
   FolderKanban,
   Settings,
+  Bot,
   ArrowUpRight,
   Radio,
 } from "lucide-react";
@@ -40,6 +41,12 @@ export const NAV_ITEMS = [
     label: "Risk Analytics",
     icon: BarChart3,
     description: "History & trends",
+  },
+  {
+    href: "/dewbot",
+    label: "DewBot",
+    icon: Bot,
+    description: "Voice & AI assistant",
   },
   {
     href: "/alerts",
@@ -110,15 +117,12 @@ export function Sidebar() {
       </nav>
 
       <div className="p-4 border-t border-white/10 space-y-3">
-        <div className="rounded-xl bg-white/8 border border-white/10 p-3">
-          <div className="flex items-center gap-2 text-xs font-medium text-[#8EDCE6]">
+        <div className="rounded-xl bg-white/8 border border-white/10 px-3 py-2.5 flex items-center justify-between gap-2">
+          <span className="flex items-center gap-2 text-xs font-medium text-[#8EDCE6]">
             <Radio className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Live Backend Active</span>
-          </div>
-          <p className="mt-1.5 text-[11px] leading-relaxed text-white/75">
-            Connected to Open-Meteo forecasts and Python Crop &amp; Indoor Risk
-            Engines with explicit error handling.
-          </p>
+            <span>Live API Active</span>
+          </span>
+          <span className="text-[10px] font-mono text-white/65">AWS</span>
         </div>
 
         <Link

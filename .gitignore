@@ -46,5 +46,23 @@ __pycache__/
 *.py[cod]
 .mypy_cache/
 .pytest_cache/
+.venv/
+venv/
 .aws-sam/
 backend/.data/
+
+# images (ignore screenshots & unused drafts; keep only active landing visuals)
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.bmp
+!public/images/hero-sunrise-bg-v2.jpg
+!public/images/crop-dew-card-v2.jpg
+!public/images/indoor-condensation-card-v2.jpg
+
+# os & temp
+Thumbs.db
+*.tmp
+*.log

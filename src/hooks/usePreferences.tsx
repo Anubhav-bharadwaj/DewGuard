@@ -28,6 +28,7 @@ const DEFAULT_PREFERENCES: UserPreferences = {
   organization: MOCK_OPERATOR_PROFILE.organization,
   email: MOCK_OPERATOR_PROFILE.email,
   preferredLocationId: "loc-north-valley",
+  customLocation: null,
   temperatureUnit: "C",
   notifyCritical: true,
   notifyHigh: true,

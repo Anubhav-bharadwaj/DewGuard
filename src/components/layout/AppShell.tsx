@@ -25,25 +25,6 @@ export function AppShell({ children }: AppShellProps) {
           <TopNav onOpenMobileMenu={() => setDrawerOpen(true)} />
 
           <main className="flex-1 px-4 py-6 pb-24 sm:px-6 lg:px-8 lg:pb-10 max-w-[1400px] w-full mx-auto">
-            {preferences.showDemoBanner && (
-              <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-2xl border border-[#8EDCE6]/60 bg-[#EDF5EF] px-4 py-3 text-xs text-[#17251D]">
-                <div className="flex items-start sm:items-center gap-2.5">
-                  <Info
-                    className="h-4 w-4 shrink-0 text-[#238B57] mt-0.5 sm:mt-0"
-                    aria-hidden="true"
-                  />
-                  <span>
-                    <strong className="font-semibold text-[#123B2A]">
-                      Scientific Transparency:
-                    </strong>{" "}
-                    Outdoor weather uses live Open-Meteo forecasts and both risk
-                    engines execute in Python; 0–100 risk scores are rule-based
-                    indicators, not calibrated probabilities.
-                  </span>
-                </div>
-              </div>
-            )}
-
             <motion.div
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
@@ -51,6 +32,15 @@ export function AppShell({ children }: AppShellProps) {
             >
               {children}
             </motion.div>
+
+            {preferences.showDemoBanner && (
+              <p className="mt-8 pt-4 border-t border-[#E4EBE4] flex items-center gap-1.5 text-[11px] text-[#64746B]">
+                <Info className="h-3.5 w-3.5 shrink-0 text-[#238B57]" aria-hidden="true" />
+                <span>
+                  0–100 risk scores are rule-based indicators · Outdoor data via Open-Meteo · Indoor readings via demo/manual inputs.
+                </span>
+              </p>
+            )}
           </main>
         </div>
 

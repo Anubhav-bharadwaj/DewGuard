@@ -26,7 +26,10 @@ import { RiskBadge } from "@/components/dashboard/RiskBadge";
 import { MOCK_CROP_PROFILES } from "@/data/mockCropData";
 import { MOCK_INDOOR_ROOMS } from "@/data/mockIndoorData";
 import { fetchStoredProfiles, saveStoredProfile } from "@/lib/api";
+import { isValidCoordinatePair } from "@/lib/geocoding";
 import { mapRoomTypeToContract, mapStageToContract } from "@/lib/risk-mappers";
+import { isValidHumidity, isValidIndoorTempC } from "@/lib/validation";
+import { LocationLookupWidget } from "@/components/shared/LocationLookupWidget";
 import type {
   FarmProfileContract,
   IndoorPropertyProfileContract,
@@ -37,6 +40,9 @@ interface CustomFarmItem {
   id: string;
   name: string;
   region: string;
+  coordinatesLabel: string;
+  latitude: number;
+  longitude: number;
   cropType: string;
   growthStage: string;
   areaAcres: number;
@@ -60,6 +66,9 @@ export default function ProfilesPage() {
       id: c.id,
       name: c.name,
       region: c.region,
+      coordinatesLabel: c.coordinatesLabel,
+      latitude: c.latitude,
+      longitude: c.longitude,
       cropType: c.cropType,
       growthStage: c.growthStage,
       areaAcres: c.areaAcres,
@@ -82,6 +91,8 @@ export default function ProfilesPage() {
 
   const [farmName, setFarmName] = useState("");
   const [farmRegion, setFarmRegion] = useState("");
+  const [farmLat, setFarmLat] = useState("26.8467");
+  const [farmLon, setFarmLon] = useState("80.9462");
   const [cropType, setCropType] = useState("");
   const [growthStage, setGrowthStage] = useState("");
   const [areaAcres, setAreaAcres] = useState("4.5");
@@ -91,6 +102,9 @@ export default function ProfilesPage() {
   const [propertyName, setPropertyName] = useState("");
   const [roomName, setRoomName] = useState("");
   const [roomType, setRoomType] = useState("Bedroom");
+  const [roomTempC, setRoomTempC] = useState("21.0");
+  const [roomRh, setRoomRh] = useState("65");
+  const [roomSurfaceC, setRoomSurfaceC] = useState("15.5");
   const [hasProbe, setHasProbe] = useState(true);
   const [roomNotice, setRoomNotice] = useState<string | null>(null);
   const [roomError, setRoomError] = useState<string | null>(null);
@@ -112,6 +126,13 @@ export default function ProfilesPage() {
             region:
               fp.location.region_label ??
               `${fp.location.latitude.toFixed(2)}°, ${fp.location.longitude.toFixed(2)}°`,
+            coordinatesLabel: `${Math.abs(fp.location.latitude).toFixed(2)}° ${
+              fp.location.latitude >= 0 ? "N" : "S"
+            }, ${Math.abs(fp.location.longitude).toFixed(2)}° ${
+              fp.location.longitude >= 0 ? "E" : "W"
+            }`,
+            latitude: fp.location.latitude,
+            longitude: fp.location.longitude,
             cropType: fp.crop,
             growthStage: fp.growth_stage.replaceAll("_", " "),
             areaAcres: fp.farm_size_acres,
@@ -157,6 +178,14 @@ export default function ProfilesPage() {
       setFarmError("Please provide both a farm/plot name and crop type.");
       return;
     }
+    const parsedLat = Number.parseFloat(farmLat);
+    const parsedLon = Number.parseFloat(farmLon);
+    if (!isValidCoordinatePair(parsedLat, parsedLon)) {
+      setFarmError(
+        "Please enter valid coordinates (Latitude -90..90, Longitude -180..180) or search a city above."
+      );
+      return;
+    }
     setFarmError(null);
     setSavingFarm(true);
     const parsedAcres = Number.parseFloat(areaAcres);
@@ -165,13 +194,15 @@ export default function ProfilesPage() {
     const profileId = `farm-${Date.now()}`;
     const regionLabel = farmRegion.trim() || "Custom Plot";
     const stageStr = growthStage.trim() || "Vegetative";
+    const latFixed = Number(parsedLat.toFixed(4));
+    const lonFixed = Number(parsedLon.toFixed(4));
 
     const saveRes = await saveStoredProfile({
       profile_id: profileId,
       name: farmName.trim(),
       location: {
-        latitude: 26.8467,
-        longitude: 80.9462,
+        latitude: latFixed,
+        longitude: lonFixed,
         region_label: regionLabel,
       },
       crop: cropType.trim().toLowerCase(),
@@ -189,6 +220,11 @@ export default function ProfilesPage() {
       id: profileId,
       name: farmName.trim(),
       region: regionLabel,
+      coordinatesLabel: `${Math.abs(latFixed).toFixed(2)}° ${
+        latFixed >= 0 ? "N" : "S"
+      }, ${Math.abs(lonFixed).toFixed(2)}° ${lonFixed >= 0 ? "E" : "W"}`,
+      latitude: latFixed,
+      longitude: lonFixed,
       cropType: cropType.trim(),
       growthStage: stageStr,
       areaAcres: validAcres,
@@ -210,6 +246,31 @@ export default function ProfilesPage() {
       setRoomError("Please provide both a property name and room name.");
       return;
     }
+    const parsedTemp = Number.parseFloat(roomTempC);
+    const parsedRh = Number.parseFloat(roomRh);
+    const parsedSurface =
+      hasProbe && roomSurfaceC.trim() !== ""
+        ? Number.parseFloat(roomSurfaceC)
+        : null;
+
+    if (!isValidIndoorTempC(parsedTemp)) {
+      setRoomError("Room temperature must be between -20°C and 60°C.");
+      return;
+    }
+    if (!isValidHumidity(parsedRh)) {
+      setRoomError("Relative humidity must be between 0% and 100%.");
+      return;
+    }
+    if (
+      parsedSurface !== null &&
+      (!Number.isFinite(parsedSurface) ||
+        parsedSurface < -30 ||
+        parsedSurface > 60)
+    ) {
+      setRoomError("Surface temperature must be between -30°C and 60°C.");
+      return;
+    }
+
     setRoomError(null);
     setSavingRoom(true);
     const profileId = `home-${Date.now()}`;
@@ -223,9 +284,10 @@ export default function ProfilesPage() {
           room_id: roomId,
           room_name: roomName.trim(),
           room_type: mapRoomTypeToContract(roomType),
-          temperature_c: 19.0,
-          relative_humidity: 64.0,
-          surface_temperature_c: hasProbe ? 15.0 : null,
+          temperature_c: Number(parsedTemp.toFixed(1)),
+          relative_humidity: Number(parsedRh.toFixed(1)),
+          surface_temperature_c:
+            parsedSurface !== null ? Number(parsedSurface.toFixed(1)) : null,
         },
       ],
     });
@@ -255,23 +317,16 @@ export default function ProfilesPage() {
   return (
     <AppShell>
       <div className="space-y-6">
-        <Card>
-          <CardContent className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <Badge variant="demo">Demo Profile Registry</Badge>
-              </div>
-              <h2 className="text-xl font-semibold text-[#123B2A]">
-                Farm &amp; Indoor Property Profiles
-              </h2>
-              <p className="text-xs text-[#53635A]">
-                Manage agricultural plots for Crop Guard and monitored rooms for
-                Indoor Guard. Custom additions remain in session state during
-                the frontend stage.
-              </p>
-            </div>
-          </CardContent>
-        </Card>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="text-xl font-semibold text-[#123B2A]">
+              Farm &amp; Indoor Profiles
+            </h2>
+            <p className="text-xs text-[#53635A] mt-0.5">
+              Saved plots and rooms synced with your backend store.
+            </p>
+          </div>
+        </div>
 
         <Tabs defaultValue="farms">
           <TabsList>
@@ -286,20 +341,34 @@ export default function ProfilesPage() {
           {/* Farms Tab */}
           <TabsContent value="farms" className="space-y-6">
             <Card>
-              <CardHeader>
+              <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2">
                   <Plus className="h-4 w-4 text-[#238B57]" aria-hidden="true" />
-                  Add Demo Farm Profile
+                  Add Farm Plot
                 </CardTitle>
                 <CardDescription>
-                  Create a local demonstration plot profile with crop and growth
-                  stage metadata
+                  Save a new plot to DynamoDB for Crop Guard monitoring
                 </CardDescription>
               </CardHeader>
-              <CardContent>
+              <CardContent className="space-y-4">
+                <div className="rounded-xl border border-[#DCE4DC] bg-[#F7F9F5] p-3.5 space-y-2">
+                  <p className="text-xs font-medium text-[#123B2A]">
+                    Plot Location Lookup (City Search or Browser GPS)
+                  </p>
+                  <LocationLookupWidget
+                    placeholder="Search city or town to fill coordinates..."
+                    onSelectCoordinates={(coords) => {
+                      setFarmLat(String(coords.latitude));
+                      setFarmLon(String(coords.longitude));
+                      setFarmRegion(coords.region);
+                      setFarmError(null);
+                    }}
+                  />
+                </div>
+
                 <form
                   onSubmit={handleAddFarm}
-                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end"
+                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-end"
                 >
                   <div className="space-y-1.5">
                     <label
@@ -330,9 +399,40 @@ export default function ProfilesPage() {
                       type="text"
                       value={farmRegion}
                       onChange={(e) => setFarmRegion(e.target.value)}
-                      placeholder="e.g. Upper Valley"
+                      placeholder="e.g. Nashik, Maharashtra"
                       className="w-full h-10 rounded-xl border border-[#CBD7CD] bg-white px-3 text-sm text-[#17251D] placeholder:text-[#718078] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
                     />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="farm-lat"
+                      className="block text-xs font-medium text-[#17251D]"
+                    >
+                      Latitude &amp; Longitude (°)
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        id="farm-lat"
+                        aria-label="Farm latitude"
+                        type="number"
+                        step="0.0001"
+                        value={farmLat}
+                        onChange={(e) => setFarmLat(e.target.value)}
+                        placeholder="Lat"
+                        className="w-full h-10 rounded-xl border border-[#CBD7CD] bg-white px-3 text-sm font-mono text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
+                      />
+                      <input
+                        id="farm-lon"
+                        aria-label="Farm longitude"
+                        type="number"
+                        step="0.0001"
+                        value={farmLon}
+                        onChange={(e) => setFarmLon(e.target.value)}
+                        placeholder="Lon"
+                        className="w-full h-10 rounded-xl border border-[#CBD7CD] bg-white px-3 text-sm font-mono text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
+                      />
+                    </div>
                   </div>
 
                   <div className="space-y-1.5">
@@ -418,14 +518,14 @@ export default function ProfilesPage() {
                       <div className="flex items-center gap-2">
                         <RiskBadge level={farm.vulnerability} />
                         {farm.isCustom && (
-                          <Badge variant="demo">Session</Badge>
+                          <Badge variant="primary">Saved</Badge>
                         )}
                       </div>
                     </div>
                     <CardTitle className="pt-2">{farm.name}</CardTitle>
                     <CardDescription className="inline-flex items-center gap-1 text-xs">
                       <MapPin className="h-3 w-3" aria-hidden="true" />
-                      {farm.region}
+                      {farm.region} · {farm.coordinatesLabel}
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
@@ -452,7 +552,7 @@ export default function ProfilesPage() {
 
                     <div className="flex items-center justify-between gap-2">
                       <Link
-                        href="/crop-guard"
+                        href={`/crop-guard?farmId=${encodeURIComponent(farm.id)}`}
                         className="inline-flex items-center gap-1 text-xs font-semibold text-[#238B57] hover:text-[#123B2A]"
                       >
                         Open Crop Guard
@@ -486,17 +586,17 @@ export default function ProfilesPage() {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <Plus className="h-4 w-4 text-[#144369]" aria-hidden="true" />
-                  Add Demo Indoor Room Profile
+                  Add Indoor Room Profile
                 </CardTitle>
                 <CardDescription>
-                  Register a demonstration room and specify whether a cold-surface
-                  temperature probe is attached
+                  Save a monitored room and initial hygrometer readings to
+                  DynamoDB for Indoor Guard
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 <form
                   onSubmit={handleAddRoom}
-                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end"
+                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end"
                 >
                   <div className="space-y-1.5">
                     <label
@@ -569,6 +669,59 @@ export default function ProfilesPage() {
                     </button>
                   </div>
 
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="room-init-temp"
+                      className="block text-xs font-medium text-[#17251D]"
+                    >
+                      Initial Temp (°C)
+                    </label>
+                    <input
+                      id="room-init-temp"
+                      type="number"
+                      step="0.1"
+                      value={roomTempC}
+                      onChange={(e) => setRoomTempC(e.target.value)}
+                      className="w-full h-10 rounded-xl border border-[#CBD7CD] bg-white px-3 text-sm font-mono text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="room-init-rh"
+                      className="block text-xs font-medium text-[#17251D]"
+                    >
+                      Relative Humidity (%)
+                    </label>
+                    <input
+                      id="room-init-rh"
+                      type="number"
+                      step="1"
+                      value={roomRh}
+                      onChange={(e) => setRoomRh(e.target.value)}
+                      className="w-full h-10 rounded-xl border border-[#CBD7CD] bg-white px-3 text-sm font-mono text-[#17251D] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="room-init-surface"
+                      className="block text-xs font-medium text-[#17251D]"
+                    >
+                      Surface Temp (°C)
+                    </label>
+                    <input
+                      id="room-init-surface"
+                      type="number"
+                      step="0.1"
+                      disabled={!hasProbe}
+                      value={hasProbe ? roomSurfaceC : ""}
+                      onChange={(e) => setRoomSurfaceC(e.target.value)}
+                      placeholder={hasProbe ? "15.5" : "No probe"}
+                      className="w-full h-10 rounded-xl border border-[#CBD7CD] bg-white px-3 text-sm font-mono text-[#17251D] disabled:bg-[#F7F9F5] disabled:text-[#718078] focus:outline-none focus:ring-2 focus:ring-[#238B57]"
+                    />
+                  </div>
+
                   <Button
                     type="submit"
                     variant="forest"
@@ -607,7 +760,7 @@ export default function ProfilesPage() {
                       <div className="flex items-center gap-2">
                         <RiskBadge level={room.riskLevel} />
                         {room.isCustom && (
-                          <Badge variant="demo">Session</Badge>
+                          <Badge variant="primary">Saved</Badge>
                         )}
                       </div>
                     </div>
@@ -634,7 +787,9 @@ export default function ProfilesPage() {
 
                     <div className="flex items-center justify-between gap-2">
                       <Link
-                        href="/indoor-guard"
+                        href={`/indoor-guard?roomId=${encodeURIComponent(
+                          room.id
+                        )}`}
                         className="inline-flex items-center gap-1 text-xs font-semibold text-[#144369] hover:text-[#238B57]"
                       >
                         Open Indoor Guard

@@ -9,7 +9,6 @@ import {
   ArrowRight,
   RotateCcw,
   RefreshCw,
-  Radio,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -123,22 +122,17 @@ export default function AlertsPage() {
         {/* Header & Summary */}
         <Card>
           <CardContent className="p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="primary">
-                  <Radio className="h-3 w-3" aria-hidden="true" />
-                  Persisted Alerts (6h Deduplication)
+                <h2 className="text-xl font-semibold text-[#123B2A]">
+                  Environmental Alerts
+                </h2>
+                <Badge variant="primary" className="text-[11px]">
+                  {unacknowledgedCount} unread · {alerts.length} total
                 </Badge>
-                <span className="text-xs font-mono text-[#53635A]">
-                  {unacknowledgedCount} unacknowledged of {alerts.length} alerts
-                </span>
               </div>
-              <h2 className="text-xl font-semibold text-[#123B2A]">
-                Environmental Alerts Feed
-              </h2>
               <p className="text-xs text-[#53635A]">
-                High and Critical alerts triggered by Crop Guard and Indoor
-                Guard evaluations, with cooldown duplicate suppression.
+                High and Critical triggers from Crop Guard &amp; Indoor Guard.
               </p>
             </div>
 
