@@ -2,6 +2,8 @@
 
 > **Detect the risk. Protect the harvest.**
 
+![DewGuard Preview](public/images/readme-preview.jpg)
+
 DewGuard is a unified environmental risk intelligence platform built with **Next.js App Router**, **TypeScript**, **Python**, **Open-Meteo**, and **AWS serverless infrastructure**. It pairs two specialized monitoring modules under one transparent architecture:
 
 1. **Crop Guard** — Monitors hyperlocal weather (`temperature_2m`, `relative_humidity_2m`, `dew_point_2m`, `wind_speed_10m`, `cloud_cover`, `precipitation`, optional `soil_temperature_0cm`) to deliver explainable **dew likelihood**, **frost condition**, and **crop-stage vulnerability** assessments.
